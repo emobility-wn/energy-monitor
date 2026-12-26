@@ -56,6 +56,18 @@ object PriceAnalytics {
             }
     }
 
+    fun findCurrentPriceIndex(
+        prices: List<PricePoint>,
+        currentTimeEpochSeconds: Long,
+        intervalSeconds: Long
+    ): Int? {
+        require(intervalSeconds > 0)
+        return prices.indexOfFirst { point ->
+            point.timestampEpochSeconds <= currentTimeEpochSeconds &&
+                currentTimeEpochSeconds < point.timestampEpochSeconds + intervalSeconds
+        }.takeIf { it >= 0 }
+    }
+
     fun averageBetween(
         prices: List<PricePoint>,
         startEpochSeconds: Long,

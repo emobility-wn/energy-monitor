@@ -68,6 +68,30 @@ class PriceAnalyticsTest {
     }
 
     @Test
+    fun findsCurrentQuarterHourAndHour() {
+        val quarterHours = listOf(
+            PricePoint(0L, 1.0),
+            PricePoint(900L, 2.0),
+            PricePoint(1_800L, 3.0)
+        )
+        val hours = listOf(
+            PricePoint(0L, 1.0),
+            PricePoint(3_600L, 2.0)
+        )
+
+        assertEquals(1, PriceAnalytics.findCurrentPriceIndex(quarterHours, 900L, 900L))
+        assertEquals(2, PriceAnalytics.findCurrentPriceIndex(quarterHours, 1_800L, 900L))
+        assertEquals(1, PriceAnalytics.findCurrentPriceIndex(hours, 3_700L, 3_600L))
+    }
+
+    @Test
+    fun returnsNullWhenCurrentTimeIsOutsidePriceSeries() {
+        val prices = listOf(PricePoint(0L, 1.0))
+
+        assertNull(PriceAnalytics.findCurrentPriceIndex(prices, 10_000L, 900L))
+    }
+
+    @Test
     fun averageBetweenExcludesWindowEnd() {
         val points = listOf(
             PricePoint(0L, 2.0),

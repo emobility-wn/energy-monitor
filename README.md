@@ -9,7 +9,7 @@ Native Android-App für den deutschen Stromnetz- und Börsenpreis-Monitor. Die O
 - Strommix im Stil von stromnetz-live.de mit Leistung und prozentualen Anteilen
 - 24-Stunden-Verlauf für Verbrauch, Wind und Solar mit aktuellen Legendenwerten
 - Day-Ahead-Preise für heute und morgen, umschaltbar zwischen Viertelstunden und Stundenmitteln
-- Negative Preise und farblich hinterlegtes günstigstes 3-Stunden-Fenster
+- Negative Preise, farblich hinterlegtes günstigstes 3-Stunden-Fenster und weiß markierter aktueller Preisbalken
 - Helles und dunkles Farbschema
 - Manuelle Aktualisierung und automatische Aktualisierung alle 60 Sekunden im Vordergrund
 

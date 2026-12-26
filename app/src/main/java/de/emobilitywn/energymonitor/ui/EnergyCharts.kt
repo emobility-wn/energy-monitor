@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.dp
 import de.emobilitywn.energymonitor.data.FrequencyPoint
 import de.emobilitywn.energymonitor.data.MixSource
 import de.emobilitywn.energymonitor.data.PowerHistoryPoint
+import de.emobilitywn.energymonitor.data.PriceAnalytics
 import de.emobilitywn.energymonitor.data.PricePoint
 import de.emobilitywn.energymonitor.data.PriceWindow
 import kotlin.math.abs
@@ -145,6 +146,7 @@ fun FrequencyHistoryChart(
 fun PriceHistoryChart(
     prices: List<PricePoint>,
     bestWindow: PriceWindow?,
+    currentTimeEpochSeconds: Long,
     modifier: Modifier = Modifier,
     intervalSeconds: Long = 900
 ) {
@@ -155,6 +157,13 @@ fun PriceHistoryChart(
     val bestColor = MaterialTheme.colorScheme.primary
     val negativeColor = EnergySourceColors.negativePrice
     val gridColor = MaterialTheme.colorScheme.outlineVariant
+    val currentBarColor = Color.White
+    val currentBorderColor = MaterialTheme.colorScheme.onSurface
+    val currentIndex = PriceAnalytics.findCurrentPriceIndex(
+        prices = prices,
+        currentTimeEpochSeconds = currentTimeEpochSeconds,
+        intervalSeconds = intervalSeconds
+    )
     val resolutionDescription = if (intervalSeconds == 3_600L) {
         "Stundenmittel"
     } else {
@@ -211,13 +220,15 @@ fun PriceHistoryChart(
             }
 
             val zeroY = y(0f)
-            prices.forEach { point ->
+            prices.forEachIndexed { index, point ->
                 val valueY = y(point.ctKwh.toFloat())
                 val pointEnd = point.timestampEpochSeconds + intervalSeconds
                 val inBestWindow = bestWindow != null &&
                     point.timestampEpochSeconds < bestWindow.endEpochSeconds &&
                     pointEnd > bestWindow.startEpochSeconds
+                val isCurrent = index == currentIndex
                 val color = when {
+                    isCurrent -> currentBarColor
                     inBestWindow -> bestColor
                     point.ctKwh < 0.0 -> negativeColor
                     else -> regularColor
@@ -226,14 +237,24 @@ fun PriceHistoryChart(
                 val slotEnd = x(pointEnd)
                 val slotWidth = slotEnd - slotStart
                 val barWidth = slotWidth * 0.72f
+                val barTopLeft = Offset(
+                    slotStart + (slotWidth - barWidth) / 2f,
+                    minOf(valueY, zeroY)
+                )
+                val barSize = Size(barWidth, max(abs(valueY - zeroY), 1f))
                 drawRect(
                     color = color,
-                    topLeft = Offset(
-                        slotStart + (slotWidth - barWidth) / 2f,
-                        minOf(valueY, zeroY)
-                    ),
-                    size = Size(barWidth, max(abs(valueY - zeroY), 1f))
+                    topLeft = barTopLeft,
+                    size = barSize
                 )
+                if (isCurrent) {
+                    drawRect(
+                        color = currentBorderColor,
+                        topLeft = barTopLeft,
+                        size = barSize,
+                        style = Stroke(width = 1.5.dp.toPx())
+                    )
+                }
             }
         }
         if (bestWindow != null) {
@@ -241,6 +262,14 @@ fun PriceHistoryChart(
                 text = "Hintergrund: günstigstes 3-h-Fenster",
                 style = MaterialTheme.typography.labelSmall,
                 color = bestColor
+            )
+        }
+        if (currentIndex != null) {
+            Text(
+                text = "Weiß: aktueller Wert · ${formatTime(currentTimeEpochSeconds)} Uhr",
+                style = MaterialTheme.typography.labelSmall,
+                color = currentBorderColor,
+                fontWeight = FontWeight.Bold
             )
         }
         Row(

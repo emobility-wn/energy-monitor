@@ -29,7 +29,9 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -262,6 +264,18 @@ private fun PriceCard(
     bestWindow: PriceWindow?
 ) {
     var hourly by rememberSaveable { mutableStateOf(false) }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var currentTimeEpochSeconds by remember {
+        mutableLongStateOf(System.currentTimeMillis() / 1_000L)
+    }
+    LaunchedEffect(lifecycleOwner) {
+        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                currentTimeEpochSeconds = System.currentTimeMillis() / 1_000L
+                delay(30_000)
+            }
+        }
+    }
     val displayedPrices = if (hourly) {
         PriceAnalytics.aggregateByHour(prices)
     } else {
@@ -297,6 +311,7 @@ private fun PriceCard(
             PriceHistoryChart(
                 prices = displayedPrices,
                 bestWindow = bestWindow,
+                currentTimeEpochSeconds = currentTimeEpochSeconds,
                 intervalSeconds = if (hourly) 3_600L else 900L
             )
         }
