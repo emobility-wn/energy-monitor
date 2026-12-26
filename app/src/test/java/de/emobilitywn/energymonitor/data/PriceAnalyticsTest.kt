@@ -1,0 +1,68 @@
+package de.emobilitywn.energymonitor.data
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+class PriceAnalyticsTest {
+    @Test
+    fun findsLowestContinuousThreeHourWindow() {
+        val base = 1_000_000L
+        val prices = listOf(100.0, 100.0) + (12 downTo 1).map { it.toDouble() }
+        val points = prices.mapIndexed { index, price ->
+            PricePoint(base + index * 900L, price)
+        }
+
+        val window = PriceAnalytics.findBestThreeHourWindow(points)
+
+        requireNotNull(window)
+        assertEquals(base + 2 * 900L, window.startEpochSeconds)
+        assertEquals(base + 14 * 900L, window.endEpochSeconds)
+        assertEquals(6.5, window.averageCtKwh, 0.0001)
+    }
+
+    @Test
+    fun supportsNegativePrices() {
+        val points = (-1 downTo -12).mapIndexed { index, price ->
+            PricePoint(index * 900L, price.toDouble())
+        }
+
+        val window = PriceAnalytics.findBestThreeHourWindow(points)
+
+        requireNotNull(window)
+        assertEquals(-6.5, window.averageCtKwh, 0.0001)
+    }
+
+    @Test
+    fun rejectsWindowWithGap() {
+        val points = (0 until 13).map { index ->
+            val timestamp = index * 900L + if (index > 6) 900L else 0L
+            PricePoint(timestamp, index.toDouble())
+        }
+
+        assertNull(PriceAnalytics.findBestThreeHourWindow(points))
+    }
+
+    @Test
+    fun returnsNullWhenNotEnoughData() {
+        val points = (0 until 11).map {
+            PricePoint(it * 900L, it.toDouble())
+        }
+
+        assertNull(PriceAnalytics.findBestThreeHourWindow(points))
+    }
+
+    @Test
+    fun averageBetweenExcludesWindowEnd() {
+        val points = listOf(
+            PricePoint(0L, 2.0),
+            PricePoint(900L, 4.0),
+            PricePoint(1_800L, 100.0)
+        )
+
+        val average = PriceAnalytics.averageBetween(points, 0L, 1_800L)
+
+        requireNotNull(average)
+        assertEquals(3.0, average, 0.0001)
+    }
+}

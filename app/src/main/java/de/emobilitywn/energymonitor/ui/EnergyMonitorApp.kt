@@ -1,0 +1,605 @@
+package de.emobilitywn.energymonitor.ui
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
+import de.emobilitywn.energymonitor.data.EnergySnapshot
+import de.emobilitywn.energymonitor.data.FrequencySnapshot
+import de.emobilitywn.energymonitor.data.MixSource
+import de.emobilitywn.energymonitor.data.PriceWindow
+import kotlin.math.abs
+import kotlinx.coroutines.delay
+
+@Composable
+fun EnergyMonitorApp(
+    viewModel: EnergyViewModel,
+    darkTheme: Boolean,
+    onToggleTheme: () -> Unit
+) {
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val lifecycleOwner = LocalLifecycleOwner.current
+    LaunchedEffect(viewModel, lifecycleOwner) {
+        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            viewModel.refresh()
+            while (true) {
+                delay(60_000)
+                viewModel.refresh()
+            }
+        }
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+            .safeDrawingPadding()
+    ) {
+        MonitorHeader(
+            darkTheme = darkTheme,
+            isRefreshing = state.isRefreshing,
+            onToggleTheme = onToggleTheme,
+            onRefresh = viewModel::refresh
+        )
+        if (state.isRefreshing) {
+            LinearProgressIndicator(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(2.dp)
+            )
+        }
+        val snapshot = state.snapshot
+        when {
+            snapshot == null && state.isRefreshing -> LoadingContent()
+            snapshot == null -> ErrorContent(
+                message = state.errorMessage
+                    ?: "Noch keine Energiedaten verfügbar.",
+                onRetry = viewModel::refresh
+            )
+            else -> DashboardContent(
+                snapshot = snapshot,
+                errorMessage = state.errorMessage,
+                modifier = Modifier.weight(1f)
+            )
+        }
+    }
+}
+
+@Composable
+private fun MonitorHeader(
+    darkTheme: Boolean,
+    isRefreshing: Boolean,
+    onToggleTheme: () -> Unit,
+    onRefresh: () -> Unit
+) {
+    Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "Live-Energie-Monitor",
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                Text(
+                    text = "Deutschland · Stromnetz & Börsenpreis",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            TextButton(onClick = onToggleTheme) {
+                Text(if (darkTheme) "Hell" else "Dunkel")
+            }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = "Direkte JSON-Daten · kein Tracking",
+                modifier = Modifier.weight(1f),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            TextButton(
+                onClick = onRefresh,
+                enabled = !isRefreshing
+            ) {
+                Text(if (isRefreshing) "Lädt …" else "Aktualisieren")
+            }
+        }
+    }
+}
+
+@Composable
+private fun LoadingContent() {
+    Box(
+        modifier = Modifier.fillMaxSize(),
+        contentAlignment = Alignment.Center
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            CircularProgressIndicator()
+            Spacer(modifier = Modifier.height(16.dp))
+            Text("Live-Daten werden geladen …")
+        }
+    }
+}
+
+@Composable
+private fun ErrorContent(
+    message: String,
+    onRetry: () -> Unit
+) {
+    Box(
+        modifier = Modifier.fillMaxSize(),
+        contentAlignment = Alignment.Center
+    ) {
+        Column(
+            modifier = Modifier.padding(24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            Text(
+                text = message,
+                style = MaterialTheme.typography.bodyLarge,
+                textAlign = TextAlign.Center
+            )
+            Button(onClick = onRetry) {
+                Text("Erneut versuchen")
+            }
+        }
+    }
+}
+
+@Composable
+private fun DashboardContent(
+    snapshot: EnergySnapshot,
+    errorMessage: String?,
+    modifier: Modifier = Modifier
+) {
+    LazyColumn(
+        modifier = modifier.fillMaxSize(),
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
+        if (errorMessage != null) {
+            item {
+                InlineError(errorMessage)
+            }
+        }
+        item {
+            FrequencyCard(snapshot.frequency)
+        }
+        item {
+            MetricsGrid(snapshot)
+        }
+        if (snapshot.bestWindow != null) {
+            item {
+                BestWindowCard(
+                    window = snapshot.bestWindow,
+                    currentPriceCtKwh = snapshot.currentPriceCtKwh
+                )
+            }
+        }
+        item {
+            SectionCard(
+                title = "Börsenstrompreis",
+                subtitle = "Day-Ahead DE/LU · Viertelstundenwerte in ct/kWh netto"
+            ) {
+                if (snapshot.prices.isEmpty()) {
+                    EmptyText("Keine Preisdaten verfügbar.")
+                } else {
+                    PriceHistoryChart(
+                        prices = snapshot.prices,
+                        bestWindow = snapshot.bestWindow
+                    )
+                }
+            }
+        }
+        item {
+            SectionCard(
+                title = "Aktueller Strommix",
+                subtitle = "Leistungsdaten: ${formatTimestamp(snapshot.powerUpdatedAtEpochSeconds)}"
+            ) {
+                if (snapshot.mix.isEmpty()) {
+                    EmptyText("Keine Erzeugungsdaten verfügbar.")
+                } else {
+                    MixBar(snapshot.mix)
+                    MixList(snapshot.mix)
+                }
+            }
+        }
+        item {
+            SectionCard(
+                title = "Verlauf der letzten 24 Stunden",
+                subtitle = "Verbrauch und Erzeugung in Gigawatt"
+            ) {
+                if (snapshot.powerHistory.size < 2) {
+                    EmptyText("Keine Verlaufsdaten verfügbar.")
+                } else {
+                    PowerHistoryChart(snapshot.powerHistory)
+                }
+            }
+        }
+        item {
+            SourceCard(snapshot)
+        }
+    }
+}
+
+@Composable
+private fun FrequencyCard(frequency: FrequencySnapshot?) {
+    SectionCard(
+        title = "Netzfrequenz",
+        subtitle = "Kontinentaleuropäisches Verbundnetz · Sollwert 50,000 Hz"
+    ) {
+        if (frequency == null) {
+            EmptyText("Frequenzdaten sind derzeit nicht verfügbar.")
+            return@SectionCard
+        }
+        Row(verticalAlignment = Alignment.Bottom) {
+            Text(
+                text = formatDecimal(frequency.hz, 3),
+                style = MaterialTheme.typography.headlineLarge,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.primary
+            )
+            Text(
+                text = " Hz",
+                modifier = Modifier.padding(bottom = 6.dp),
+                style = MaterialTheme.typography.titleMedium
+            )
+        }
+        val deviation = abs(frequency.hz - 50.0)
+        val status = when {
+            frequency.isStale -> "Messwert ist verzögert"
+            deviation <= 0.01 -> "Nahe am Sollwert"
+            deviation <= 0.2 -> "Im normalen Regelbereich"
+            else -> "Starke Abweichung vom Sollwert"
+        }
+        Text(
+            text = status,
+            color = if (deviation > 0.2 && !frequency.isStale) {
+                MaterialTheme.colorScheme.error
+            } else {
+                MaterialTheme.colorScheme.onSurfaceVariant
+            },
+            style = MaterialTheme.typography.bodySmall
+        )
+        FrequencyGauge(frequency.hz, frequency.isStale)
+        if (frequency.recent.size >= 2) {
+            FrequencyHistoryChart(frequency.recent)
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            SmallFact(
+                label = "Primärregelleistung",
+                value = "${formatDecimal(frequency.fcrMw, 0)} MW",
+                modifier = Modifier.weight(1f)
+            )
+            SmallFact(
+                label = "RoCoF (15 s)",
+                value = "${formatSignedDecimal(frequency.rocofMhzPerSecond, 2)} mHz/s",
+                modifier = Modifier.weight(1f)
+            )
+        }
+        Text(
+            text = "Messzeit: ${formatTimestamp(frequency.timestampEpochSeconds)}",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+}
+
+@Composable
+private fun MetricsGrid(snapshot: EnergySnapshot) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            MetricCard(
+                label = "Verbrauch",
+                value = formatDecimal(snapshot.loadGw, 1),
+                unit = "GW",
+                hint = "Deutschland",
+                modifier = Modifier.weight(1f)
+            )
+            MetricCard(
+                label = "Erneuerbare",
+                value = formatDecimal(snapshot.renewableShareGenerationPct, 1),
+                unit = "%",
+                hint = "${formatDecimal(snapshot.renewableShareLoadPct, 1)} % am Verbrauch",
+                modifier = Modifier.weight(1f)
+            )
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            MetricCard(
+                label = "Börsenpreis",
+                value = formatDecimal(snapshot.currentPriceCtKwh, 2),
+                unit = "ct/kWh",
+                hint = "netto · DE/LU",
+                modifier = Modifier.weight(1f)
+            )
+            MetricCard(
+                label = "CO₂-Intensität",
+                value = formatDecimal(snapshot.co2GPerKwh, 0),
+                unit = "g/kWh",
+                hint = "Erzeugung inkl. Vorkette",
+                modifier = Modifier.weight(1f)
+            )
+        }
+    }
+}
+
+@Composable
+private fun MetricCard(
+    label: String,
+    value: String,
+    unit: String,
+    hint: String,
+    modifier: Modifier = Modifier
+) {
+    Card(
+        modifier = modifier,
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surface
+        ),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Text(
+                text = value,
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.primary
+            )
+            Text(text = unit, style = MaterialTheme.typography.bodySmall)
+            Text(
+                text = hint,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
+
+@Composable
+private fun BestWindowCard(
+    window: PriceWindow,
+    currentPriceCtKwh: Double?
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.primaryContainer
+        )
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Text(
+                text = "Günstigstes 3-h-Fenster",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onPrimaryContainer
+            )
+            Text(
+                text = formatPriceWindow(window),
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onPrimaryContainer
+            )
+            Text(
+                text = "Ø ${formatDecimal(window.averageCtKwh, 2)} ct/kWh an der Börse",
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onPrimaryContainer
+            )
+            Text(
+                text = "Aktuell ${formatDecimal(currentPriceCtKwh, 2)} ct/kWh · ohne Steuern, Umlagen und Netzentgelte",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onPrimaryContainer
+            )
+        }
+    }
+}
+
+@Composable
+private fun MixList(mix: List<MixSource>) {
+    val total = mix.sumOf { it.powerGw }
+    val maximum = mix.maxOf { it.powerGw }
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        mix.sortedByDescending { it.powerGw }.forEach { source ->
+            val color = EnergySourceColors.forSource(source.key)
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        modifier = Modifier
+                            .size(10.dp)
+                            .background(color, RoundedCornerShape(5.dp))
+                    )
+                    Text(
+                        text = source.label,
+                        modifier = Modifier
+                            .padding(horizontal = 8.dp)
+                            .weight(1f),
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    Text(
+                        text = "${formatDecimal(source.powerGw, 1)} GW",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    Text(
+                        text = "${formatDecimal(source.powerGw / total * 100.0, 1)} %",
+                        modifier = Modifier.width(64.dp),
+                        style = MaterialTheme.typography.bodySmall,
+                        textAlign = TextAlign.Right
+                    )
+                }
+                LinearProgressIndicator(
+                    progress = { (source.powerGw / maximum).toFloat() },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(4.dp),
+                    color = color,
+                    trackColor = MaterialTheme.colorScheme.surfaceVariant
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SmallFact(
+    label: String,
+    value: String,
+    modifier: Modifier = Modifier
+) {
+    Column(modifier = modifier) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Text(text = value, style = MaterialTheme.typography.bodySmall)
+    }
+}
+
+@Composable
+private fun SourceCard(snapshot: EnergySnapshot) {
+    val uriHandler = LocalUriHandler.current
+    SectionCard(title = "Daten & Hinweise") {
+        Text(
+            text = "Fachquelle: ${snapshot.sourceNote}",
+            style = MaterialTheme.typography.bodySmall
+        )
+        Text(
+            text = "Bereitstellung über die dokumentierte JSON-Schnittstelle von stromnetz-live.de. Erzeugung und Verbrauch können gegenüber Echtzeit verzögert sein.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        if (snapshot.isPowerStale) {
+            Text(
+                text = "Die Leistungsdaten sind von der Quelle als verzögert markiert.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error
+            )
+        }
+        Row {
+            TextButton(onClick = { uriHandler.openUri("https://stromnetz-live.de/?theme=hell") }) {
+                Text("Stromnetz Live")
+            }
+            TextButton(onClick = { uriHandler.openUri("https://www.smard.de") }) {
+                Text("SMARD")
+            }
+        }
+        Text(
+            text = "Aktualisierung alle 60 Sekunden im Vordergrund · zuletzt ${formatTimestamp(snapshot.updatedAtEpochSeconds)} · keine Standortfreigabe, keine Analyse-Dienste",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+}
+
+@Composable
+private fun SectionCard(
+    title: String,
+    modifier: Modifier = Modifier,
+    subtitle: String? = null,
+    content: @Composable () -> Unit
+) {
+    Card(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surface
+        ),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold
+                )
+                if (subtitle != null) {
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+            content()
+        }
+    }
+}
+
+@Composable
+private fun InlineError(message: String) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surface
+        ),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.error)
+    ) {
+        Text(
+            text = message,
+            modifier = Modifier.padding(16.dp),
+            color = MaterialTheme.colorScheme.error,
+            style = MaterialTheme.typography.bodySmall
+        )
+    }
+}
+
+@Composable
+private fun EmptyText(message: String) {
+    Text(
+        text = message,
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant
+    )
+}

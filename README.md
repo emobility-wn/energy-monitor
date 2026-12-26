@@ -1,23 +1,43 @@
 # Energy Monitor
 
-Native Android-App für einen Energiemonitor mit Jetpack Compose.
+Native Android-App für den deutschen Stromnetz- und Börsenpreis-Monitor. Die Oberfläche basiert auf Kotlin und Jetpack Compose; Diagramme werden mit Compose Canvas gezeichnet.
 
-## Projektstatus
+## Funktionen
 
-Diese Revision enthält die minimale Projektgrundlage mit Gradle, Android-App und Compose-Einstiegspunkt.
+- Aktuelle Netzfrequenz mit Sollbereich, Verlauf, Primärregelleistung und RoCoF
+- Verbrauch, Erneuerbaren-Anteil und CO₂-Intensität
+- Aktueller Strommix mit Leistung und prozentualen Anteilen
+- 24-Stunden-Verlauf für Verbrauch, Wind und Solar
+- Viertelstündliche Day-Ahead-Preise einschließlich negativer Preise
+- Günstigstes 3-Stunden-Fenster
+- Helles und dunkles Farbschema
+- Manuelle Aktualisierung und automatische Aktualisierung alle 60 Sekunden im Vordergrund
 
-## Geplante Datenquellen
+## Datenquellen
 
-- SMARD / Bundesnetzagentur für deutsche Strommarktdaten
-- Fraunhofer ISE Energy-Charts für Erzeugung, Verbrauch und Börsenpreise
-- ENTSO-E für europäische Übertragungsnetzdaten
+Die App ruft ausschließlich HTTPS-JSON-Endpunkte von `stromnetz-live.de` ab:
 
-Die App soll Daten direkt von diesen Stellen abrufen. Webviews, externe CDNs, Tracking und Analyse-Dienste sind nicht vorgesehen.
+- `https://stromnetz-live.de/api/live` für SMARD-Strommix, Last, Erzeugungsverlauf und Day-Ahead-Preise
+- `https://stromnetz-live.de/api/freq` für Netzfrequenz und Netzphysik
 
-## Build
+Die Quelle weist die zugrunde liegenden Daten als BNetzA SMARD sowie ENTSO-E/Fraunhofer-ISE-Daten aus. Erzeugungs- und Lastdaten können verzögert sein. Börsenpreise sind netto und enthalten keine Steuern, Umlagen oder Netzentgelte.
+
+Es werden keine Webviews, externen CDNs, Tracking- oder Analyse-Dienste verwendet. Standortdaten werden nicht abgefragt.
+
+## Projektstruktur
+
+- `data`: HTTPS-Zugriff, serialisierte API-Modelle, Mapping und Preisberechnung
+- `ui`: ViewModel, Compose-Oberfläche, Theme und native Diagramme
+- `test`: Unit-Tests für Preisfenster und API-Mapping
+
+## Build und Tests
 
 Vorausgesetzt werden JDK 17 oder neuer und Android SDK 35.
 
 ```bash
+./gradlew testDebugUnitTest
+./gradlew lintDebug
 ./gradlew assembleDebug
 ```
+
+Die APK-Datei entsteht unter `app/build/outputs/apk/debug/app-debug.apk`.
