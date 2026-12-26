@@ -41,3 +41,7 @@ Vorausgesetzt werden JDK 17 oder neuer und Android SDK 35.
 ```
 
 Die APK-Datei entsteht unter `app/build/outputs/apk/debug/app-debug.apk`.
+
+## CI
+
+`.github/workflows/android-ci.yml` führt bei Pull Requests, auf `main` und bei manuellen Starts die Unit-Tests, Android Lint und den Debug-Build mit JDK 17 und Android SDK 35 aus. Die Debug-APK wird als GitHub-Actions-Artefakt bereitgestellt.
