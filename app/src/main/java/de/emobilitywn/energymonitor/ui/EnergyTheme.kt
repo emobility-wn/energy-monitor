@@ -5,6 +5,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.graphics.Color
 
 private val DarkEnergyColors = darkColorScheme(
@@ -48,11 +50,15 @@ fun EnergyTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
     content: @Composable () -> Unit
 ) {
-    MaterialTheme(
-        colorScheme = if (darkTheme) DarkEnergyColors else LightEnergyColors,
-        content = content
-    )
+    CompositionLocalProvider(LocalEnergyDarkTheme provides darkTheme) {
+        MaterialTheme(
+            colorScheme = if (darkTheme) DarkEnergyColors else LightEnergyColors,
+            content = content
+        )
+    }
 }
+
+val LocalEnergyDarkTheme = compositionLocalOf { true }
 
 object EnergySourceColors {
     val wind = Color(0xFF38BDF8)
@@ -68,16 +74,20 @@ object EnergySourceColors {
     val load = Color(0xFFF472B6)
     val negativePrice = Color(0xFF34D399)
 
-    fun forSource(key: String): Color = when (key) {
-        "wind" -> wind
-        "solar" -> solar
-        "biomasse" -> biomass
-        "wasser" -> water
-        "pumpspeicher" -> storage
-        "gas" -> gas
-        "braunkohle" -> lignite
-        "steinkohle" -> coal
-        "atom_de" -> nuclear
-        else -> other
+    @Composable
+    fun forSource(key: String): Color {
+        val darkTheme = LocalEnergyDarkTheme.current
+        return when (key) {
+            "wind" -> if (darkTheme) Color(0xFF58C4DD) else Color(0xFF0B6E8F)
+            "solar" -> if (darkTheme) Color(0xFFF5D547) else Color(0xFFC98A06)
+            "biomasse" -> if (darkTheme) Color(0xFF699C52) else Color(0xFF4B7A2E)
+            "wasser" -> if (darkTheme) Color(0xFF3C96D2) else Color(0xFF29ABCA)
+            "pumpspeicher" -> if (darkTheme) Color(0xFF5C93C2) else Color(0xFF1C758A)
+            "gas" -> if (darkTheme) Color(0xFFFF862F) else Color(0xFFD96B18)
+            "braunkohle" -> if (darkTheme) Color(0xFF9A7250) else Color(0xFF7C5338)
+            "steinkohle" -> if (darkTheme) Color(0xFF78828D) else Color(0xFF4A5563)
+            "atom_de" -> if (darkTheme) Color(0xFFA683B8) else Color(0xFF6B4C9A)
+            else -> if (darkTheme) Color(0xFFD6D6D0) else Color(0xFF97A2AC)
+        }
     }
 }

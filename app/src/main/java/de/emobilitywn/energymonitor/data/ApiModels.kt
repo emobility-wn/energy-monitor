@@ -36,7 +36,8 @@ data class PowerSeriesResponse(
 data class PriceResponse(
     @SerialName("current_ct_kwh") val currentCtKwh: Double? = null,
     @SerialName("best_window_3h") val bestWindow3h: PriceWindowResponse? = null,
-    val series: List<PricePointResponse> = emptyList()
+    val series: List<PricePointResponse> = emptyList(),
+    @SerialName("series_48h") val series48h: List<PricePointResponse> = emptyList()
 )
 
 @Serializable

@@ -6,7 +6,10 @@ import java.time.format.DateTimeParseException
 class EnergySnapshotMapper {
     fun map(live: LiveResponse, frequency: FrequencyResponse?): EnergySnapshot {
         val power = live.power
-        val prices = live.price?.series.orEmpty().mapNotNull { point ->
+        val priceSeries = live.price?.let { price ->
+            price.series48h.ifEmpty { price.series }
+        } ?: emptyList()
+        val prices = priceSeries.mapNotNull { point ->
             point.ct?.let {
                 PricePoint(
                     timestampEpochSeconds = point.t,
@@ -75,12 +78,33 @@ class EnergySnapshotMapper {
     }
 
     private fun mapMix(power: PowerResponse?): List<MixSource> {
-        val values = power?.mixGw ?: return emptyList()
-        return mixLabels.mapNotNull { (key, label) ->
-            values[key]?.let {
-                MixSource(key = key, label = label, powerGw = it)
-            }
-        }.filter { it.powerGw > 0.0 }
+        if (power == null) return emptyList()
+        val values = power.mixGw
+
+        fun value(key: String): Double = values[key]?.coerceAtLeast(0.0) ?: 0.0
+
+        val wind = if (values["wind"] != null) {
+            value("wind")
+        } else {
+            value("wind_onshore") + value("wind_offshore")
+        }
+        val sources = listOf(
+            MixSource("wind", "Wind", wind),
+            MixSource("solar", "Solar", value("solar")),
+            MixSource("biomasse", "Biomasse", value("biomasse")),
+            MixSource("wasser", "Wasser", value("wasser")),
+            MixSource("braunkohle", "Braunkohle", value("braunkohle")),
+            MixSource("gas", "Gas", value("gas")),
+            MixSource("steinkohle", "Steinkohle", value("steinkohle"))
+        )
+        val knownGeneration = sources.sumOf { it.powerGw }
+        val generation = power.generationGw
+        val other = if (generation != null && generation >= knownGeneration) {
+            generation - knownGeneration
+        } else {
+            value("sonstige")
+        }
+        return sources + MixSource("sonstige", "Sonstige", other.coerceAtLeast(0.0))
     }
 
     private fun mapPowerHistory(series: PowerSeriesResponse?): List<PowerHistoryPoint> {
@@ -109,20 +133,5 @@ class EnergySnapshotMapper {
         } catch (_: DateTimeParseException) {
             null
         }
-    }
-
-    private companion object {
-        val mixLabels = linkedMapOf(
-            "wind" to "Wind",
-            "solar" to "Solar",
-            "biomasse" to "Biomasse",
-            "wasser" to "Wasserkraft",
-            "pumpspeicher" to "Pumpspeicher",
-            "gas" to "Gas",
-            "braunkohle" to "Braunkohle",
-            "steinkohle" to "Steinkohle",
-            "atom_de" to "Kernenergie",
-            "sonstige" to "Sonstige"
-        )
     }
 }

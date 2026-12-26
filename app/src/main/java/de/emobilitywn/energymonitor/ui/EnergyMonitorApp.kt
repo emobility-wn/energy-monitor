@@ -4,6 +4,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -14,13 +15,13 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -28,12 +29,16 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -41,6 +46,8 @@ import androidx.lifecycle.repeatOnLifecycle
 import de.emobilitywn.energymonitor.data.EnergySnapshot
 import de.emobilitywn.energymonitor.data.FrequencySnapshot
 import de.emobilitywn.energymonitor.data.MixSource
+import de.emobilitywn.energymonitor.data.PriceAnalytics
+import de.emobilitywn.energymonitor.data.PricePoint
 import de.emobilitywn.energymonitor.data.PriceWindow
 import kotlin.math.abs
 import kotlinx.coroutines.delay
@@ -213,24 +220,15 @@ private fun DashboardContent(
             }
         }
         item {
-            SectionCard(
-                title = "Börsenstrompreis",
-                subtitle = "Day-Ahead DE/LU · Viertelstundenwerte in ct/kWh netto"
-            ) {
-                if (snapshot.prices.isEmpty()) {
-                    EmptyText("Keine Preisdaten verfügbar.")
-                } else {
-                    PriceHistoryChart(
-                        prices = snapshot.prices,
-                        bestWindow = snapshot.bestWindow
-                    )
-                }
-            }
+            PriceCard(
+                prices = snapshot.prices,
+                bestWindow = snapshot.bestWindow
+            )
         }
         item {
             SectionCard(
-                title = "Aktueller Strommix",
-                subtitle = "Leistungsdaten: ${formatTimestamp(snapshot.powerUpdatedAtEpochSeconds)}"
+                title = "Was Deutschland gerade erzeugt",
+                subtitle = "Strommix · Leistungsdaten: ${formatTimestamp(snapshot.powerUpdatedAtEpochSeconds)}"
             ) {
                 if (snapshot.mix.isEmpty()) {
                     EmptyText("Keine Erzeugungsdaten verfügbar.")
@@ -254,6 +252,53 @@ private fun DashboardContent(
         }
         item {
             SourceCard(snapshot)
+        }
+    }
+}
+
+@Composable
+private fun PriceCard(
+    prices: List<PricePoint>,
+    bestWindow: PriceWindow?
+) {
+    var hourly by rememberSaveable { mutableStateOf(false) }
+    val displayedPrices = if (hourly) {
+        PriceAnalytics.aggregateByHour(prices)
+    } else {
+        prices
+    }
+    SectionCard(
+        title = "Börsenstrompreis",
+        subtitle = "Heute und morgen · Day-Ahead DE/LU · ct/kWh netto"
+    ) {
+        if (displayedPrices.isEmpty()) {
+            EmptyText("Keine Preisdaten verfügbar.")
+        } else {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    text = "Auflösung",
+                    modifier = Modifier.weight(1f),
+                    style = MaterialTheme.typography.bodySmall
+                )
+                FilterChip(
+                    selected = !hourly,
+                    onClick = { hourly = false },
+                    label = { Text("15 Min.") }
+                )
+                FilterChip(
+                    selected = hourly,
+                    onClick = { hourly = true },
+                    label = { Text("Stunde Ø") }
+                )
+            }
+            PriceHistoryChart(
+                prices = displayedPrices,
+                bestWindow = bestWindow,
+                intervalSeconds = if (hourly) 3_600L else 900L
+            )
         }
     }
 }
@@ -445,44 +490,58 @@ private fun BestWindowCard(
 @Composable
 private fun MixList(mix: List<MixSource>) {
     val total = mix.sumOf { it.powerGw }
-    val maximum = mix.maxOf { it.powerGw }
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        mix.sortedByDescending { it.powerGw }.forEach { source ->
-            val color = EnergySourceColors.forSource(source.key)
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(
-                        modifier = Modifier
-                            .size(10.dp)
-                            .background(color, RoundedCornerShape(5.dp))
-                    )
-                    Text(
-                        text = source.label,
-                        modifier = Modifier
-                            .padding(horizontal = 8.dp)
-                            .weight(1f),
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                    Text(
-                        text = "${formatDecimal(source.powerGw, 1)} GW",
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                    Text(
-                        text = "${formatDecimal(source.powerGw / total * 100.0, 1)} %",
-                        modifier = Modifier.width(64.dp),
-                        style = MaterialTheme.typography.bodySmall,
-                        textAlign = TextAlign.Right
-                    )
+    BoxWithConstraints {
+        val columns = if (maxWidth >= 600.dp) 4 else 2
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            mix.chunked(columns).forEach { rowSources ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(16.dp)
+                ) {
+                    rowSources.forEach { source ->
+                        MixListItem(
+                            source = source,
+                            total = total,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                    repeat(columns - rowSources.size) {
+                        Spacer(modifier = Modifier.weight(1f))
+                    }
                 }
-                LinearProgressIndicator(
-                    progress = { (source.powerGw / maximum).toFloat() },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(4.dp),
-                    color = color,
-                    trackColor = MaterialTheme.colorScheme.surfaceVariant
-                )
             }
+        }
+    }
+}
+
+@Composable
+private fun MixListItem(
+    source: MixSource,
+    total: Double,
+    modifier: Modifier = Modifier
+) {
+    val percentage = if (total > 0.0) source.powerGw / total * 100.0 else 0.0
+    Row(
+        modifier = modifier,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.Top
+    ) {
+        Box(
+            modifier = Modifier
+                .size(12.dp)
+                .background(EnergySourceColors.forSource(source.key))
+        )
+        Column {
+            Text(
+                text = "${source.label} ${formatDecimal(percentage, 0)} %",
+                style = MaterialTheme.typography.bodySmall
+            )
+            Text(
+                text = "${formatDecimal(source.powerGw, 1)} GW",
+                style = MaterialTheme.typography.bodyLarge,
+                fontSize = 20.sp,
+                fontWeight = FontWeight.Bold
+            )
         }
     }
 }

@@ -42,6 +42,20 @@ object PriceAnalytics {
         return best
     }
 
+    fun aggregateByHour(prices: List<PricePoint>): List<PricePoint> {
+        return prices.sortedBy { it.timestampEpochSeconds }
+            .groupBy { point ->
+                Math.floorDiv(point.timestampEpochSeconds, 3_600L) * 3_600L
+            }
+            .toSortedMap()
+            .map { (hourStart, hourPrices) ->
+                PricePoint(
+                    timestampEpochSeconds = hourStart,
+                    ctKwh = hourPrices.sumOf { it.ctKwh } / hourPrices.size
+                )
+            }
+    }
+
     fun averageBetween(
         prices: List<PricePoint>,
         startEpochSeconds: Long,

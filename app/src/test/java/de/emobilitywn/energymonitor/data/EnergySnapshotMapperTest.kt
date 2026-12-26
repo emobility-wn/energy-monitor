@@ -86,7 +86,12 @@ class EnergySnapshotMapperTest {
         assertEquals(46.24, snapshot.loadGw!!, 0.0001)
         assertEquals(39.2, snapshot.generationGw!!, 0.0001)
         assertEquals(9.36, snapshot.currentPriceCtKwh!!, 0.0001)
-        assertEquals(listOf("wind", "solar", "gas"), snapshot.mix.map { it.key })
+        assertEquals(
+            listOf("wind", "solar", "biomasse", "wasser", "braunkohle", "gas", "steinkohle", "sonstige"),
+            snapshot.mix.map { it.key }
+        )
+        assertEquals(13.321, snapshot.mix.last().powerGw, 0.0001)
+        assertEquals("Wasser", snapshot.mix[3].label)
         assertEquals(2, snapshot.powerHistory.size)
         assertEquals(2, snapshot.prices.size)
         assertEquals("Heute", snapshot.bestWindow?.dayLabel)
@@ -125,7 +130,8 @@ class EnergySnapshotMapperTest {
         assertNull(snapshot.bestWindow)
         assertTrue(snapshot.prices.isEmpty())
         assertTrue(snapshot.powerHistory.isEmpty())
-        assertEquals(listOf("solar"), snapshot.mix.map { it.key })
+        assertEquals(8, snapshot.mix.size)
+        assertEquals(2.5, snapshot.mix.single { it.key == "solar" }.powerGw, 0.0001)
         assertTrue(snapshot.isPowerStale)
     }
 
@@ -153,5 +159,29 @@ class EnergySnapshotMapperTest {
         val snapshot = mapper.map(live, null)
 
         assertEquals(3.0, snapshot.bestWindow?.averageCtKwh!!, 0.0001)
+    }
+
+    @Test
+    fun prefers48HourPricesForTodayAndTomorrow() {
+        val live = json.decodeFromString(
+            LiveResponse.serializer(),
+            """
+            {
+              "price": {
+                "series": [{"t": 1000, "ct": 1.0}],
+                "series_48h": [
+                  {"t": 1000, "ct": 1.0},
+                  {"t": 90000, "ct": 2.0}
+                ]
+              }
+            }
+            """.trimIndent()
+        )
+
+        val snapshot = mapper.map(live, null)
+
+        assertEquals(2, snapshot.prices.size)
+        assertEquals(90_000L, snapshot.prices.last().timestampEpochSeconds)
+        assertEquals(2.0, snapshot.prices.last().ctKwh, 0.0001)
     }
 }

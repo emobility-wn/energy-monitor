@@ -36,6 +36,16 @@ fun formatTimestamp(epochSeconds: Long?): String {
     return timestampFormatter.format(Instant.ofEpochSecond(epochSeconds))
 }
 
+fun formatPriceAxisDay(epochSeconds: Long): String {
+    val today = LocalDate.now(berlinZone)
+    val date = Instant.ofEpochSecond(epochSeconds).atZone(berlinZone).toLocalDate()
+    return when (date) {
+        today -> "HEUTE"
+        today.plusDays(1) -> "MORGEN"
+        else -> dayFormatter.format(Instant.ofEpochSecond(epochSeconds)).uppercase(Locale.GERMANY)
+    }
+}
+
 fun formatPriceWindow(window: PriceWindow): String {
     val today = LocalDate.now(berlinZone)
     val startDate = Instant.ofEpochSecond(window.startEpochSeconds).atZone(berlinZone).toLocalDate()

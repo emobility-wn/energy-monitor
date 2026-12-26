@@ -53,6 +53,21 @@ class PriceAnalyticsTest {
     }
 
     @Test
+    fun aggregatesQuarterHoursIntoHourlyAverages() {
+        val points = (1..8).map { value ->
+            PricePoint((value - 1) * 900L, value.toDouble())
+        }
+
+        val hourly = PriceAnalytics.aggregateByHour(points)
+
+        assertEquals(2, hourly.size)
+        assertEquals(0L, hourly[0].timestampEpochSeconds)
+        assertEquals(2.5, hourly[0].ctKwh, 0.0001)
+        assertEquals(3_600L, hourly[1].timestampEpochSeconds)
+        assertEquals(6.5, hourly[1].ctKwh, 0.0001)
+    }
+
+    @Test
     fun averageBetweenExcludesWindowEnd() {
         val points = listOf(
             PricePoint(0L, 2.0),

@@ -11,13 +11,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -25,6 +23,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import de.emobilitywn.energymonitor.data.FrequencyPoint
 import de.emobilitywn.energymonitor.data.MixSource
@@ -146,22 +145,30 @@ fun FrequencyHistoryChart(
 fun PriceHistoryChart(
     prices: List<PricePoint>,
     bestWindow: PriceWindow?,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    intervalSeconds: Long = 900
 ) {
+    if (prices.isEmpty()) return
+    require(intervalSeconds > 0)
+
     val regularColor = MaterialTheme.colorScheme.secondary
     val bestColor = MaterialTheme.colorScheme.primary
     val negativeColor = EnergySourceColors.negativePrice
     val gridColor = MaterialTheme.colorScheme.outlineVariant
+    val resolutionDescription = if (intervalSeconds == 3_600L) {
+        "Stundenmittel"
+    } else {
+        "Viertelstundenbalken"
+    }
     Column(modifier = modifier) {
         Canvas(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(220.dp)
                 .semantics {
-                    contentDescription = "Börsenstrompreise in Cent pro Kilowattstunde als Viertelstundenbalken"
+                    contentDescription = "Börsenstrompreise für heute und morgen in Cent pro Kilowattstunde als $resolutionDescription"
                 }
         ) {
-            if (prices.isEmpty()) return@Canvas
             val values = prices.map { it.ctKwh.toFloat() }
             var minimum = minOf(0f, values.min())
             var maximum = maxOf(0f, values.max())
@@ -174,6 +181,26 @@ fun PriceHistoryChart(
             fun y(value: Float): Float = verticalPadding +
                 (maximum - value) / range * (size.height - 2 * verticalPadding)
 
+            val chartStart = prices.first().timestampEpochSeconds
+            val chartEnd = prices.last().timestampEpochSeconds + intervalSeconds
+            val duration = (chartEnd - chartStart).coerceAtLeast(intervalSeconds)
+            fun x(timestamp: Long): Float {
+                val clamped = timestamp.coerceIn(chartStart, chartEnd)
+                return (clamped - chartStart).toFloat() / duration.toFloat() * size.width
+            }
+
+            if (bestWindow != null) {
+                val left = x(bestWindow.startEpochSeconds)
+                val right = x(bestWindow.endEpochSeconds)
+                if (right > left) {
+                    drawRect(
+                        color = bestColor.copy(alpha = 0.14f),
+                        topLeft = Offset(left, 0f),
+                        size = Size(right - left, size.height)
+                    )
+                }
+            }
+
             listOf(minimum, 0f, maximum).distinct().forEach { value ->
                 drawLine(
                     color = gridColor,
@@ -183,28 +210,38 @@ fun PriceHistoryChart(
                 )
             }
 
-            val slotWidth = size.width / prices.size
-            val barWidth = slotWidth * 0.72f
             val zeroY = y(0f)
-            prices.forEachIndexed { index, point ->
+            prices.forEach { point ->
                 val valueY = y(point.ctKwh.toFloat())
+                val pointEnd = point.timestampEpochSeconds + intervalSeconds
                 val inBestWindow = bestWindow != null &&
-                    point.timestampEpochSeconds >= bestWindow.startEpochSeconds &&
-                    point.timestampEpochSeconds < bestWindow.endEpochSeconds
+                    point.timestampEpochSeconds < bestWindow.endEpochSeconds &&
+                    pointEnd > bestWindow.startEpochSeconds
                 val color = when {
                     inBestWindow -> bestColor
                     point.ctKwh < 0.0 -> negativeColor
                     else -> regularColor
                 }
+                val slotStart = x(point.timestampEpochSeconds)
+                val slotEnd = x(pointEnd)
+                val slotWidth = slotEnd - slotStart
+                val barWidth = slotWidth * 0.72f
                 drawRect(
                     color = color,
                     topLeft = Offset(
-                        index * slotWidth + (slotWidth - barWidth) / 2f,
+                        slotStart + (slotWidth - barWidth) / 2f,
                         minOf(valueY, zeroY)
                     ),
                     size = Size(barWidth, max(abs(valueY - zeroY), 1f))
                 )
             }
+        }
+        if (bestWindow != null) {
+            Text(
+                text = "Hintergrund: günstigstes 3-h-Fenster",
+                style = MaterialTheme.typography.labelSmall,
+                color = bestColor
+            )
         }
         Row(
             modifier = Modifier
@@ -212,8 +249,25 @@ fun PriceHistoryChart(
                 .padding(top = 4.dp),
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            listOf("00", "06", "12", "18", "24").forEach {
-                Text(it, style = MaterialTheme.typography.labelSmall)
+            val axisIndices = listOf(
+                0,
+                prices.size / 4,
+                prices.size / 2,
+                prices.size * 3 / 4,
+                prices.lastIndex
+            ).distinct()
+            axisIndices.forEach { index ->
+                val timestamp = prices[index].timestampEpochSeconds
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        text = formatPriceAxisDay(timestamp),
+                        style = MaterialTheme.typography.labelSmall
+                    )
+                    Text(
+                        text = formatTime(timestamp),
+                        style = MaterialTheme.typography.labelSmall
+                    )
+                }
             }
         }
         Row(
@@ -283,15 +337,28 @@ fun PowerHistoryChart(
             drawSeries(points.map { it.windGw }, EnergySourceColors.wind)
             drawSeries(points.map { it.solarGw }, EnergySourceColors.solar)
         }
+        val latest = points.lastOrNull()
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(top = 8.dp),
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            ChartLegendItem(EnergySourceColors.load, "Verbrauch")
-            ChartLegendItem(EnergySourceColors.wind, "Wind")
-            ChartLegendItem(EnergySourceColors.solar, "Solar")
+            ChartLegendItem(
+                color = EnergySourceColors.load,
+                label = "Verbrauch",
+                value = latest?.let { "${formatDecimal(it.loadGw, 1)} GW" }
+            )
+            ChartLegendItem(
+                color = EnergySourceColors.wind,
+                label = "Wind",
+                value = latest?.let { "${formatDecimal(it.windGw, 1)} GW" }
+            )
+            ChartLegendItem(
+                color = EnergySourceColors.solar,
+                label = "Solar",
+                value = latest?.let { "${formatDecimal(it.solarGw, 1)} GW" }
+            )
         }
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -313,21 +380,23 @@ fun MixBar(
 ) {
     val total = mix.sumOf { it.powerGw }
     if (total <= 0.0) return
-    val description = mix.joinToString {
-        "${it.label} ${formatDecimal(it.powerGw / total * 100.0, 1)} Prozent"
+    val visibleSources = mix.filter { it.powerGw / total * 100.0 >= 0.4 }
+    val visibleTotal = visibleSources.sumOf { it.powerGw }
+    if (visibleTotal <= 0.0) return
+    val description = visibleSources.joinToString {
+        "${it.label} ${formatDecimal(it.powerGw / total * 100.0, 0)} Prozent"
     }
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .height(18.dp)
-            .clip(RoundedCornerShape(9.dp))
+            .height(48.dp)
             .background(MaterialTheme.colorScheme.surfaceVariant)
             .semantics { contentDescription = description }
     ) {
-        mix.forEach { source ->
+        visibleSources.forEach { source ->
             Box(
                 modifier = Modifier
-                    .weight((source.powerGw / total).toFloat())
+                    .weight((source.powerGw / visibleTotal).toFloat())
                     .fillMaxHeight()
                     .background(EnergySourceColors.forSource(source.key))
             )
@@ -339,6 +408,7 @@ fun MixBar(
 fun ChartLegendItem(
     color: Color,
     label: String,
+    value: String? = null,
     modifier: Modifier = Modifier
 ) {
     Row(
@@ -351,6 +421,19 @@ fun ChartLegendItem(
                 .size(10.dp)
                 .background(color)
         )
-        Text(label, style = MaterialTheme.typography.labelSmall)
+        Column {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            if (value != null) {
+                Text(
+                    text = value,
+                    style = MaterialTheme.typography.bodySmall,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        }
     }
 }
