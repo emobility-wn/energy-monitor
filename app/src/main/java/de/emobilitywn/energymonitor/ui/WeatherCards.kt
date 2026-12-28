@@ -175,7 +175,6 @@ private fun SunChart(hours: List<WeatherHour>) {
             values = values,
             maximum = 60.0,
             ticks = listOf(
-                WeatherTick(0.0),
                 WeatherTick(30.0),
                 WeatherTick(60.0)
             ),
@@ -201,15 +200,21 @@ private fun WeatherBars(
 ) {
     Column(modifier = modifier) {
         if (showIcons) {
-            Row(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(32.dp)
+            ) {
                 Spacer(modifier = Modifier.width(64.dp))
                 Row(modifier = Modifier.weight(1f)) {
-                    hours.forEach { hour ->
+                    hours.forEachIndexed { index, hour ->
                         Box(
                             modifier = Modifier.weight(1f),
                             contentAlignment = Alignment.Center
                         ) {
-                            WeatherIcon(hour.iconKind, modifier = Modifier.size(18.dp))
+                            if (index % 3 == 0) {
+                                WeatherIcon(hour.iconKind, modifier = Modifier.size(28.dp))
+                            }
                         }
                     }
                 }
@@ -266,10 +271,10 @@ private fun WeatherBars(
                     ) {
                         if (index % 3 == 0) {
                             val text = if (showTemperature) {
-                                "${formatTime(hour.timestampEpochSeconds)}\n" +
+                                "${formatHour(hour.timestampEpochSeconds)}\n" +
                                     "${formatDecimal(hour.temperatureCelsius, 0)}°"
                             } else {
-                                formatTime(hour.timestampEpochSeconds)
+                                formatHour(hour.timestampEpochSeconds)
                             }
                             Text(
                                 text = text,

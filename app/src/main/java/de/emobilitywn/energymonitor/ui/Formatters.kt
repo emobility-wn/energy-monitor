@@ -11,6 +11,9 @@ private val berlinZone: ZoneId = ZoneId.of("Europe/Berlin")
 private val timeFormatter: DateTimeFormatter = DateTimeFormatter
     .ofPattern("HH:mm", Locale.GERMANY)
     .withZone(berlinZone)
+private val hourFormatter: DateTimeFormatter = DateTimeFormatter
+    .ofPattern("HH 'Uhr'", Locale.GERMANY)
+    .withZone(berlinZone)
 private val timestampFormatter: DateTimeFormatter = DateTimeFormatter
     .ofPattern("dd.MM., HH:mm 'Uhr'", Locale.GERMANY)
     .withZone(berlinZone)
@@ -30,6 +33,9 @@ fun formatSignedDecimal(value: Double?, digits: Int = 1): String {
 
 fun formatTime(epochSeconds: Long): String =
     timeFormatter.format(Instant.ofEpochSecond(epochSeconds))
+
+fun formatHour(epochSeconds: Long): String =
+    hourFormatter.format(Instant.ofEpochSecond(epochSeconds))
 
 fun formatTimestamp(epochSeconds: Long?): String {
     if (epochSeconds == null) return "Zeitpunkt unbekannt"
