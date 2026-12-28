@@ -215,11 +215,10 @@ fun PowerHistoryChart(
         }
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween
+            horizontalArrangement = Arrangement.End
         ) {
-            Text("0 GW", style = MaterialTheme.typography.labelSmall)
             Text(
-                "max ${formatDecimal(points.maxOfOrNull { maxOf(it.loadGw, it.windGw, it.solarGw) }, 1)} GW",
+                "Max. ${formatDecimal(points.maxOfOrNull { maxOf(it.loadGw, it.windGw, it.solarGw) }, 1)} GW",
                 style = MaterialTheme.typography.labelSmall
             )
         }
