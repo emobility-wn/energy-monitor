@@ -738,6 +738,10 @@ private fun SourceCard(snapshot: EnergySnapshot) {
             style = MaterialTheme.typography.bodySmall
         )
         Text(
+            text = "Author: build with Vibe / Horst E. / e-mobility@email.de",
+            style = MaterialTheme.typography.bodySmall
+        )
+        Text(
             text = "Bereitstellung über die dokumentierte JSON-Schnittstelle von stromnetz-live.de. Erzeugung und Verbrauch können gegenüber Echtzeit verzögert sein.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
