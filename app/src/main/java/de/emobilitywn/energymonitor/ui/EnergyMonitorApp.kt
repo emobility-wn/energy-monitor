@@ -215,9 +215,6 @@ private fun DashboardContent(
             }
         }
         item {
-            FrequencyCard(snapshot.frequency)
-        }
-        item {
             MetricsGrid(snapshot)
         }
         if (snapshot.bestWindow != null) {
@@ -258,6 +255,9 @@ private fun DashboardContent(
                     PowerHistoryChart(snapshot.powerHistory)
                 }
             }
+        }
+        item {
+            FrequencyCard(snapshot.frequency)
         }
         item {
             SourceCard(snapshot)
