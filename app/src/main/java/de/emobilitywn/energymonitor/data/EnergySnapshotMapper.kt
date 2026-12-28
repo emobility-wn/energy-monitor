@@ -4,19 +4,27 @@ import java.time.Instant
 import java.time.format.DateTimeParseException
 
 class EnergySnapshotMapper {
-    fun map(live: LiveResponse, frequency: FrequencyResponse?): EnergySnapshot {
+    fun map(
+        live: LiveResponse,
+        frequency: FrequencyResponse?,
+        historicalPrices: List<PricePoint> = emptyList()
+    ): EnergySnapshot {
         val power = live.power
         val priceSeries = live.price?.let { price ->
             price.series48h.ifEmpty { price.series }
         } ?: emptyList()
-        val prices = priceSeries.mapNotNull { point ->
+        val livePrices = priceSeries.mapNotNull { point ->
             point.ct?.let {
                 PricePoint(
                     timestampEpochSeconds = point.t,
                     ctKwh = it
                 )
             }
-        }.sortedBy { it.timestampEpochSeconds }
+        }
+        val prices = (historicalPrices.associateBy { it.timestampEpochSeconds } +
+            livePrices.associateBy { it.timestampEpochSeconds })
+            .values
+            .sortedBy { it.timestampEpochSeconds }
 
         val apiWindow = live.price?.bestWindow3h?.let { window ->
             val start = window.startUnix
@@ -48,12 +56,22 @@ class EnergySnapshotMapper {
             mix = mapMix(power),
             powerHistory = mapPowerHistory(power?.series24h),
             prices = prices,
-            bestWindow = apiWindow ?: PriceAnalytics.findBestThreeHourWindow(prices),
+            bestWindow = apiWindow ?: PriceAnalytics.findBestThreeHourWindow(livePrices),
             updatedAtEpochSeconds = parseInstant(live.updatedIso),
             powerUpdatedAtEpochSeconds = power?.timestampUnix,
             sourceNote = power?.source ?: "Stromnetz Live",
             isPowerStale = power?.stale ?: true
         )
+    }
+
+    fun mapEnergyChartsPrices(response: EnergyChartsPriceResponse): List<PricePoint> {
+        return response.unixSeconds.indices.mapNotNull { index ->
+            val price = response.price.getOrNull(index) ?: return@mapNotNull null
+            PricePoint(
+                timestampEpochSeconds = response.unixSeconds[index],
+                ctKwh = price / 10.0
+            )
+        }.sortedBy { it.timestampEpochSeconds }
     }
 
     private fun mapFrequency(response: FrequencyResponse?): FrequencySnapshot? {

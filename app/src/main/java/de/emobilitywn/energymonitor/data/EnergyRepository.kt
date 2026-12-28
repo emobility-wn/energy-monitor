@@ -1,5 +1,7 @@
 package de.emobilitywn.energymonitor.data
 
+import java.time.LocalDate
+import java.time.ZoneId
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -19,6 +21,9 @@ class StromnetzLiveRepository(
     private val client: HttpJsonClient,
     private val mapper: EnergySnapshotMapper
 ) : EnergyRepository {
+    private var cachedHistoricalDay: LocalDate? = null
+    private var cachedHistoricalPrices: List<PricePoint> = emptyList()
+
     override suspend fun loadSnapshot(): EnergySnapshot {
         try {
             return withContext(Dispatchers.IO) {
@@ -35,7 +40,28 @@ class StromnetzLiveRepository(
                             null
                         }
                     }
-                    mapper.map(live.await(), frequency.await())
+                    val historicalPrices = async {
+                        val yesterday = LocalDate.now(ZoneId.of("Europe/Berlin")).minusDays(1)
+                        if (cachedHistoricalDay == yesterday) {
+                            cachedHistoricalPrices
+                        } else {
+                            try {
+                                val response = client.get(
+                                    "$HISTORICAL_PRICE_URL?bzn=DE-LU&start=$yesterday&end=$yesterday",
+                                    EnergyChartsPriceResponse.serializer()
+                                )
+                                val prices = mapper.mapEnergyChartsPrices(response)
+                                cachedHistoricalPrices = prices
+                                cachedHistoricalDay = yesterday
+                                prices
+                            } catch (error: CancellationException) {
+                                throw error
+                            } catch (_: Exception) {
+                                emptyList()
+                            }
+                        }
+                    }
+                    mapper.map(live.await(), frequency.await(), historicalPrices.await())
                 }
             }
         } catch (error: CancellationException) {
@@ -51,5 +77,6 @@ class StromnetzLiveRepository(
     private companion object {
         const val LIVE_URL = "https://stromnetz-live.de/api/live"
         const val FREQUENCY_URL = "https://stromnetz-live.de/api/freq"
+        const val HISTORICAL_PRICE_URL = "https://api.energy-charts.info/price"
     }
 }

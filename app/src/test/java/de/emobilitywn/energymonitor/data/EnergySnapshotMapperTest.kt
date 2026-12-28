@@ -184,4 +184,48 @@ class EnergySnapshotMapperTest {
         assertEquals(90_000L, snapshot.prices.last().timestampEpochSeconds)
         assertEquals(2.0, snapshot.prices.last().ctKwh, 0.0001)
     }
+
+    @Test
+    fun mapsEnergyChartsPricesToCtKwh() {
+        val response = EnergyChartsPriceResponse(
+            unixSeconds = listOf(0L, 900L, 1_800L),
+            price = listOf(12.3, null, 5.0),
+            unit = "EUR / MWh"
+        )
+
+        val prices = mapper.mapEnergyChartsPrices(response)
+
+        assertEquals(2, prices.size)
+        assertEquals(1.23, prices.first().ctKwh, 0.0001)
+        assertEquals(1_800L, prices.last().timestampEpochSeconds)
+        assertEquals(0.5, prices.last().ctKwh, 0.0001)
+    }
+
+    @Test
+    fun mergesHistoricalPricesAndPrefersLiveValues() {
+        val live = json.decodeFromString(
+            LiveResponse.serializer(),
+            """
+            {
+              "price": {
+                "series_48h": [
+                  {"t": 900, "ct": 9.0},
+                  {"t": 1800, "ct": 3.0}
+                ]
+              }
+            }
+            """.trimIndent()
+        )
+        val historical = listOf(
+            PricePoint(0L, 1.0),
+            PricePoint(900L, 2.0)
+        )
+
+        val snapshot = mapper.map(live, null, historical)
+
+        assertEquals(3, snapshot.prices.size)
+        assertEquals(1.0, snapshot.prices[0].ctKwh, 0.0001)
+        assertEquals(9.0, snapshot.prices[1].ctKwh, 0.0001)
+        assertEquals(3.0, snapshot.prices[2].ctKwh, 0.0001)
+    }
 }

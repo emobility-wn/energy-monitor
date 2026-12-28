@@ -56,3 +56,22 @@ data class PriceWindow(
     val averageCtKwh: Double,
     val dayLabel: String?
 )
+
+enum class PriceDaySelection {
+    TODAY,
+    TOMORROW,
+    TWO_DAYS
+}
+
+data class PriceRange(
+    val startEpochSeconds: Long,
+    val endEpochSeconds: Long,
+    val dividerEpochSeconds: Long? = null
+)
+
+data class PriceAxisScale(
+    val minimum: Double,
+    val maximum: Double,
+    val step: Double,
+    val ticks: List<Double>
+)

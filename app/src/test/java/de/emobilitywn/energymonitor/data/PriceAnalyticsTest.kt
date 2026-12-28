@@ -1,5 +1,7 @@
 package de.emobilitywn.energymonitor.data
 
+import java.time.LocalDate
+import java.time.ZoneId
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -89,6 +91,81 @@ class PriceAnalyticsTest {
         val prices = listOf(PricePoint(0L, 1.0))
 
         assertNull(PriceAnalytics.findCurrentPriceIndex(prices, 10_000L, 900L))
+    }
+
+    @Test
+    fun twoDaysUsesYesterdayAndTodayUntilTomorrowIsComplete() {
+        val zone = ZoneId.of("UTC")
+        val today = LocalDate.of(2026, 12, 28)
+        val prices = completeDay(today.minusDays(1), zone) +
+            completeDay(today, zone) +
+            PricePoint(today.plusDays(1).atStartOfDay(zone).toInstant().epochSecond, 1.0)
+        val now = today.atTime(12, 0).atZone(zone).toInstant().epochSecond
+
+        val range = PriceAnalytics.selectPriceRange(
+            prices = prices,
+            selection = PriceDaySelection.TWO_DAYS,
+            currentTimeEpochSeconds = now,
+            zone = zone
+        )
+
+        assertEquals(today.minusDays(1).atStartOfDay(zone).toInstant().epochSecond, range.startEpochSeconds)
+        assertEquals(today.plusDays(1).atStartOfDay(zone).toInstant().epochSecond, range.endEpochSeconds)
+        assertEquals(today.atStartOfDay(zone).toInstant().epochSecond, range.dividerEpochSeconds)
+    }
+
+    @Test
+    fun twoDaysSwitchesToTodayAndTomorrowWhenTomorrowIsComplete() {
+        val zone = ZoneId.of("UTC")
+        val today = LocalDate.of(2026, 12, 28)
+        val prices = completeDay(today, zone) + completeDay(today.plusDays(1), zone)
+        val now = today.atTime(12, 0).atZone(zone).toInstant().epochSecond
+
+        val range = PriceAnalytics.selectPriceRange(
+            prices = prices,
+            selection = PriceDaySelection.TWO_DAYS,
+            currentTimeEpochSeconds = now,
+            zone = zone
+        )
+
+        assertEquals(today.atStartOfDay(zone).toInstant().epochSecond, range.startEpochSeconds)
+        assertEquals(today.plusDays(2).atStartOfDay(zone).toInstant().epochSecond, range.endEpochSeconds)
+        assertEquals(today.plusDays(1).atStartOfDay(zone).toInstant().epochSecond, range.dividerEpochSeconds)
+    }
+
+    @Test
+    fun calculatesDynamicAxisSteps() {
+        val prices = (0..9).map { value ->
+            PricePoint(value * 900L, value.toDouble())
+        }
+
+        val scale = PriceAnalytics.calculatePriceAxisScale(prices)
+
+        requireNotNull(scale)
+        assertEquals(3.0, scale.step, 0.0001)
+        assertEquals(listOf(0.0, 3.0, 6.0, 9.0), scale.ticks)
+    }
+
+    @Test
+    fun axisScaleIncludesNegativePrices() {
+        val prices = listOf(
+            PricePoint(0L, -4.0),
+            PricePoint(900L, 6.0)
+        )
+
+        val scale = PriceAnalytics.calculatePriceAxisScale(prices)
+
+        requireNotNull(scale)
+        assertEquals(listOf(-6.0, -3.0, 0.0, 3.0, 6.0), scale.ticks)
+    }
+
+    private fun completeDay(day: LocalDate, zone: ZoneId): List<PricePoint> {
+        val start = day.atStartOfDay(zone).toInstant().epochSecond
+        val end = day.plusDays(1).atStartOfDay(zone).toInstant().epochSecond
+        return generateSequence(start) { it + 900L }
+            .takeWhile { it < end }
+            .map { PricePoint(it, 1.0) }
+            .toList()
     }
 
     @Test

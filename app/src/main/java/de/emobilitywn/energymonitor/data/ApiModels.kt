@@ -55,6 +55,14 @@ data class PriceWindowResponse(
 )
 
 @Serializable
+data class EnergyChartsPriceResponse(
+    @SerialName("unix_seconds") val unixSeconds: List<Long> = emptyList(),
+    val price: List<Double?> = emptyList(),
+    val unit: String? = null,
+    @SerialName("license_info") val licenseInfo: String? = null
+)
+
+@Serializable
 data class FrequencyResponse(
     val freq: FrequencyDataResponse? = null,
     @SerialName("grid_physics") val gridPhysics: GridPhysicsResponse? = null

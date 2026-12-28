@@ -41,6 +41,7 @@ fun formatPriceAxisDay(epochSeconds: Long): String {
     val date = Instant.ofEpochSecond(epochSeconds).atZone(berlinZone).toLocalDate()
     return when (date) {
         today -> "HEUTE"
+        today.minusDays(1) -> "GESTERN"
         today.plusDays(1) -> "MORGEN"
         else -> dayFormatter.format(Instant.ofEpochSecond(epochSeconds)).uppercase(Locale.GERMANY)
     }

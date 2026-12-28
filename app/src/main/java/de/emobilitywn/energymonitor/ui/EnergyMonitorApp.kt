@@ -1,6 +1,7 @@
 package de.emobilitywn.energymonitor.ui
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -36,6 +37,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -49,6 +54,8 @@ import de.emobilitywn.energymonitor.data.EnergySnapshot
 import de.emobilitywn.energymonitor.data.FrequencySnapshot
 import de.emobilitywn.energymonitor.data.MixSource
 import de.emobilitywn.energymonitor.data.PriceAnalytics
+import de.emobilitywn.energymonitor.data.PriceAxisScale
+import de.emobilitywn.energymonitor.data.PriceDaySelection
 import de.emobilitywn.energymonitor.data.PricePoint
 import de.emobilitywn.energymonitor.data.PriceWindow
 import kotlin.math.abs
@@ -224,7 +231,7 @@ private fun DashboardContent(
         item {
             PriceCard(
                 prices = snapshot.prices,
-                bestWindow = snapshot.bestWindow
+                currentPriceCtKwh = snapshot.currentPriceCtKwh
             )
         }
         item {
@@ -261,9 +268,10 @@ private fun DashboardContent(
 @Composable
 private fun PriceCard(
     prices: List<PricePoint>,
-    bestWindow: PriceWindow?
+    currentPriceCtKwh: Double?
 ) {
     var hourly by rememberSaveable { mutableStateOf(false) }
+    var selectedDay by rememberSaveable { mutableStateOf(PriceDaySelection.TODAY) }
     val lifecycleOwner = LocalLifecycleOwner.current
     var currentTimeEpochSeconds by remember {
         mutableLongStateOf(System.currentTimeMillis() / 1_000L)
@@ -276,43 +284,187 @@ private fun PriceCard(
             }
         }
     }
-    val displayedPrices = if (hourly) {
+
+    val intervalSeconds = if (hourly) 3_600L else 900L
+    val resolutionPrices = if (hourly) {
         PriceAnalytics.aggregateByHour(prices)
     } else {
         prices
     }
+    val range = PriceAnalytics.selectPriceRange(
+        prices = prices,
+        selection = selectedDay,
+        currentTimeEpochSeconds = currentTimeEpochSeconds
+    )
+    val visibleRawPrices = prices.filter {
+        it.timestampEpochSeconds >= range.startEpochSeconds &&
+            it.timestampEpochSeconds < range.endEpochSeconds
+    }
+    val displayedPrices = if (hourly) {
+        PriceAnalytics.aggregateByHour(visibleRawPrices)
+    } else {
+        visibleRawPrices
+    }
+    val average = PriceAnalytics.averageBetween(
+        prices = prices,
+        startEpochSeconds = range.startEpochSeconds,
+        endEpochSeconds = range.endEpochSeconds
+    )
+    val scale = PriceAnalytics.calculatePriceAxisScale(visibleRawPrices)
+        ?: PriceAnalytics.calculatePriceAxisScale(prices)
+    val currentIndex = PriceAnalytics.findCurrentPriceIndex(
+        prices = resolutionPrices,
+        currentTimeEpochSeconds = currentTimeEpochSeconds,
+        intervalSeconds = intervalSeconds
+    )
+    val currentPoint = currentIndex?.let { resolutionPrices[it] }
+    val gaugePrice = currentPoint?.ctKwh ?: currentPriceCtKwh
+    val gaugeStart = currentPoint?.timestampEpochSeconds ?: (
+        currentTimeEpochSeconds - Math.floorMod(currentTimeEpochSeconds, intervalSeconds)
+        )
+    val gaugeEnd = gaugeStart + intervalSeconds
+
     SectionCard(
         title = "Börsenstrompreis",
-        subtitle = "Heute und morgen · Day-Ahead DE/LU · ct/kWh netto"
+        subtitle = "Day-Ahead DE/LU · ct/kWh netto"
     ) {
-        if (displayedPrices.isEmpty()) {
-            EmptyText("Keine Preisdaten verfügbar.")
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center
+        ) {
+            FilterChip(
+                selected = !hourly,
+                onClick = { hourly = false },
+                label = { Text("15 Min") }
+            )
+            FilterChip(
+                selected = hourly,
+                onClick = { hourly = true },
+                label = { Text("60 Min") }
+            )
+        }
+        if (scale != null) {
+            CurrentPriceGauge(
+                priceCtKwh = gaugePrice,
+                startEpochSeconds = gaugeStart,
+                endEpochSeconds = gaugeEnd,
+                scale = scale
+            )
+        }
+        Text(
+            text = "Durchschnittspreis: ${formatDecimal(average, 0)} Cent",
+            modifier = Modifier.fillMaxWidth(),
+            style = MaterialTheme.typography.titleLarge,
+            textAlign = TextAlign.Center
+        )
+        Text(
+            text = "Spotpreis",
+            modifier = Modifier.fillMaxWidth(),
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center
+        )
+        if (displayedPrices.isEmpty() || scale == null) {
+            EmptyText("Keine Preisdaten für diesen Zeitraum verfügbar.")
         } else {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Text(
-                    text = "Auflösung",
+            PriceStepChart(
+                prices = displayedPrices,
+                range = range,
+                scale = scale,
+                currentTimeEpochSeconds = currentTimeEpochSeconds,
+                intervalSeconds = intervalSeconds
+            )
+        }
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            PriceDaySelection.entries.forEach { selection ->
+                FilterChip(
+                    selected = selection == selectedDay,
+                    onClick = { selectedDay = selection },
                     modifier = Modifier.weight(1f),
-                    style = MaterialTheme.typography.bodySmall
-                )
-                FilterChip(
-                    selected = !hourly,
-                    onClick = { hourly = false },
-                    label = { Text("15 Min.") }
-                )
-                FilterChip(
-                    selected = hourly,
-                    onClick = { hourly = true },
-                    label = { Text("Stunde Ø") }
+                    label = {
+                        Text(
+                            when (selection) {
+                                PriceDaySelection.TODAY -> "Heute"
+                                PriceDaySelection.TOMORROW -> "Morgen"
+                                PriceDaySelection.TWO_DAYS -> "2 Tage"
+                            }
+                        )
+                    }
                 )
             }
-            PriceHistoryChart(
-                prices = displayedPrices,
-                bestWindow = bestWindow,
-                currentTimeEpochSeconds = currentTimeEpochSeconds,
-                intervalSeconds = if (hourly) 3_600L else 900L
+        }
+    }
+}
+
+@Composable
+private fun CurrentPriceGauge(
+    priceCtKwh: Double?,
+    startEpochSeconds: Long,
+    endEpochSeconds: Long,
+    scale: PriceAxisScale,
+    modifier: Modifier = Modifier
+) {
+    val indicatorColor = if (priceCtKwh != null) {
+        priceColor(priceCtKwh, scale)
+    } else {
+        MaterialTheme.colorScheme.onSurfaceVariant
+    }
+    val progress = if (priceCtKwh != null) {
+        ((priceCtKwh - scale.minimum) /
+            (scale.maximum - scale.minimum)).coerceIn(0.0, 1.0).toFloat()
+    } else {
+        0f
+    }
+    val trackColor = MaterialTheme.colorScheme.surfaceVariant
+    Box(
+        modifier = modifier.size(140.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val strokeWidth = 12.dp.toPx()
+            val arcTopLeft = Offset(strokeWidth / 2, strokeWidth / 2)
+            val arcSize = Size(size.width - strokeWidth, size.height - strokeWidth)
+            drawArc(
+                color = trackColor,
+                startAngle = -90f,
+                sweepAngle = 360f,
+                useCenter = false,
+                topLeft = arcTopLeft,
+                size = arcSize,
+                style = Stroke(width = strokeWidth, cap = StrokeCap.Round)
+            )
+            if (progress > 0f) {
+                drawArc(
+                    color = indicatorColor,
+                    startAngle = -90f,
+                    sweepAngle = 360f * progress,
+                    useCenter = false,
+                    topLeft = arcTopLeft,
+                    size = arcSize,
+                    style = Stroke(width = strokeWidth, cap = StrokeCap.Round)
+                )
+            }
+        }
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(
+                text = if (priceCtKwh == null) {
+                    "– Cent"
+                } else {
+                    "${formatDecimal(priceCtKwh, 0)} Cent"
+                },
+                style = MaterialTheme.typography.headlineMedium,
+                fontWeight = FontWeight.Bold
+            )
+            Text(
+                text = "${formatTime(startEpochSeconds)}–${formatTime(endEpochSeconds)}",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
     }
@@ -590,6 +742,11 @@ private fun SourceCard(snapshot: EnergySnapshot) {
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
+        Text(
+            text = "Historische Day-Ahead-Preise: Energy-Charts/Fraunhofer ISE, Datenbasis BNetzA SMARD, CC BY 4.0.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
         if (snapshot.isPowerStale) {
             Text(
                 text = "Die Leistungsdaten sind von der Quelle als verzögert markiert.",
@@ -603,6 +760,9 @@ private fun SourceCard(snapshot: EnergySnapshot) {
             }
             TextButton(onClick = { uriHandler.openUri("https://www.smard.de") }) {
                 Text("SMARD")
+            }
+            TextButton(onClick = { uriHandler.openUri("https://energy-charts.info") }) {
+                Text("Energy-Charts")
             }
         }
         Text(
