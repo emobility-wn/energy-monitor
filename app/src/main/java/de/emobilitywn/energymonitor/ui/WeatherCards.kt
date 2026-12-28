@@ -1,0 +1,455 @@
+package de.emobilitywn.energymonitor.ui
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import de.emobilitywn.energymonitor.data.WeatherHour
+import de.emobilitywn.energymonitor.data.WeatherIconKind
+import de.emobilitywn.energymonitor.data.WeatherLocation
+import de.emobilitywn.energymonitor.data.WeatherMapper
+import de.emobilitywn.energymonitor.data.WindUnit
+import kotlin.math.cos
+import kotlin.math.sin
+
+private val WeatherChartHeight = 160.dp
+
+@Composable
+fun WeatherCard(
+    state: WeatherUiState,
+    onWindUnitChange: (WindUnit) -> Unit,
+    onSaveLocation: (WeatherLocation) -> Unit,
+    onRefresh: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    var showLocationDialog by remember { mutableStateOf(false) }
+    SectionCard(
+        title = "Wetterlage",
+        subtitle = "24-Stunden-Vorhersage · DWD / Bright Sky",
+        modifier = modifier
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = "Ort: ${state.location.name}",
+                modifier = Modifier.weight(1f),
+                style = MaterialTheme.typography.bodySmall
+            )
+            TextButton(onClick = { showLocationDialog = true }) {
+                Text("ändern")
+            }
+        }
+        if (state.isLoading && state.hours.isEmpty()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                CircularProgressIndicator()
+            }
+        }
+        if (state.errorMessage != null) {
+            Text(
+                text = state.errorMessage,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error
+            )
+            TextButton(onClick = onRefresh) {
+                Text("Erneut versuchen")
+            }
+        }
+        if (state.hours.isNotEmpty()) {
+            WindChart(state, onWindUnitChange)
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            SunChart(state.hours)
+        } else if (!state.isLoading && state.errorMessage == null) {
+            Text(
+                text = "Keine Wetterdaten verfügbar.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+    if (showLocationDialog) {
+        WeatherLocationDialog(
+            current = state.location,
+            onDismiss = { showLocationDialog = false },
+            onSave = {
+                onSaveLocation(it)
+                showLocationDialog = false
+            }
+        )
+    }
+}
+
+@Composable
+private fun WindChart(
+    state: WeatherUiState,
+    onWindUnitChange: (WindUnit) -> Unit
+) {
+    val mapper = remember { WeatherMapper() }
+    val values = state.hours.map { mapper.convertWind(it.windKmh, state.windUnit) }
+    val minimum = values.minOrNull() ?: 0.0
+    val maximum = values.maxOrNull() ?: 0.0
+    val average = if (values.isEmpty()) 0.0 else values.average()
+    val unit = if (state.windUnit == WindUnit.KN) "kn" else "km/h"
+    val ticks = listOf(
+        WeatherTick(minimum, "min "),
+        WeatherTick(average, "Ø "),
+        WeatherTick(maximum, "max ")
+    )
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = "Wind",
+                modifier = Modifier.weight(1f),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold
+            )
+            FilterChip(
+                selected = state.windUnit == WindUnit.KN,
+                onClick = { onWindUnitChange(WindUnit.KN) },
+                label = { Text("kn") }
+            )
+            FilterChip(
+                selected = state.windUnit == WindUnit.KMH,
+                onClick = { onWindUnitChange(WindUnit.KMH) },
+                label = { Text("km/h") }
+            )
+        }
+        WeatherBars(
+            hours = state.hours,
+            values = values,
+            maximum = maximum.coerceAtLeast(0.1),
+            ticks = ticks,
+            unit = unit,
+            barColor = MaterialTheme.colorScheme.primary
+        )
+    }
+}
+
+@Composable
+private fun SunChart(hours: List<WeatherHour>) {
+    val values = hours.map { it.sunshineMinutes }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+            text = "Sonne · Sonnenschein in min/h",
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold
+        )
+        WeatherBars(
+            hours = hours,
+            values = values,
+            maximum = 60.0,
+            ticks = listOf(
+                WeatherTick(0.0),
+                WeatherTick(30.0),
+                WeatherTick(60.0)
+            ),
+            unit = "min",
+            barColor = Color(0xFFF2B90C),
+            showIcons = true,
+            showTemperature = true
+        )
+    }
+}
+
+@Composable
+private fun WeatherBars(
+    hours: List<WeatherHour>,
+    values: List<Double>,
+    maximum: Double,
+    ticks: List<WeatherTick>,
+    unit: String,
+    barColor: Color,
+    modifier: Modifier = Modifier,
+    showIcons: Boolean = false,
+    showTemperature: Boolean = false
+) {
+    Column(modifier = modifier) {
+        if (showIcons) {
+            Row(modifier = Modifier.fillMaxWidth()) {
+                Spacer(modifier = Modifier.width(64.dp))
+                Row(modifier = Modifier.weight(1f)) {
+                    hours.forEach { hour ->
+                        Box(
+                            modifier = Modifier.weight(1f),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            WeatherIcon(hour.iconKind, modifier = Modifier.size(18.dp))
+                        }
+                    }
+                }
+            }
+        }
+        Row(modifier = Modifier.fillMaxWidth()) {
+            WeatherYAxis(ticks, maximum, unit)
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(WeatherChartHeight)
+            ) {
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    ticks.forEach { tick ->
+                        val fraction = (tick.value / maximum).toFloat().coerceIn(0f, 1f)
+                        val y = size.height * (1f - fraction)
+                        drawLine(
+                            color = Color.Gray.copy(alpha = 0.35f),
+                            start = Offset(0f, y),
+                            end = Offset(size.width, y),
+                            strokeWidth = 1.dp.toPx()
+                        )
+                    }
+                }
+                Row(modifier = Modifier.fillMaxSize()) {
+                    values.forEach { value ->
+                        val fraction = (value / maximum).toFloat().coerceIn(0f, 1f)
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight(),
+                            contentAlignment = Alignment.BottomCenter
+                        ) {
+                            if (fraction > 0f) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth(0.65f)
+                                        .fillMaxHeight(fraction)
+                                        .background(barColor)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        Row(modifier = Modifier.fillMaxWidth()) {
+            Spacer(modifier = Modifier.width(64.dp))
+            Row(modifier = Modifier.weight(1f)) {
+                hours.forEachIndexed { index, hour ->
+                    Box(
+                        modifier = Modifier.weight(1f),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (index % 3 == 0) {
+                            val text = if (showTemperature) {
+                                "${formatTime(hour.timestampEpochSeconds)}\n" +
+                                    "${formatDecimal(hour.temperatureCelsius, 0)}°"
+                            } else {
+                                formatTime(hour.timestampEpochSeconds)
+                            }
+                            Text(
+                                text = text,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontSize = 9.sp,
+                                textAlign = TextAlign.Center
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun WeatherYAxis(
+    ticks: List<WeatherTick>,
+    maximum: Double,
+    unit: String
+) {
+    Box(
+        modifier = Modifier
+            .width(64.dp)
+            .height(WeatherChartHeight)
+    ) {
+        ticks.forEach { tick ->
+            val fraction = (tick.value / maximum).toFloat().coerceIn(0f, 1f)
+            val y = WeatherChartHeight * (1f - fraction) - 8.dp
+            Text(
+                text = "${tick.prefix}${formatDecimal(tick.value, 1)} $unit",
+                modifier = Modifier
+                    .offset(y = y.coerceIn(0.dp, WeatherChartHeight - 14.dp))
+                    .width(62.dp),
+                style = MaterialTheme.typography.labelSmall,
+                fontSize = 9.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
+
+@Composable
+private fun WeatherIcon(
+    kind: WeatherIconKind,
+    modifier: Modifier = Modifier
+) {
+    val cloudColor = MaterialTheme.colorScheme.onSurfaceVariant
+    val sunColor = Color(0xFFF2B90C)
+    val rainColor = Color(0xFF38BDF8)
+    Canvas(modifier = modifier) {
+        fun cloud(dx: Float = 0f, dy: Float = 0f, color: Color = cloudColor) {
+            val width = size.width
+            val height = size.height
+            drawRoundRect(
+                color = color,
+                topLeft = Offset(width * 0.12f + dx, height * 0.48f + dy),
+                size = Size(width * 0.78f, height * 0.30f),
+                cornerRadius = CornerRadius(height * 0.15f)
+            )
+            drawCircle(color, width * 0.17f, Offset(width * 0.34f + dx, height * 0.43f + dy))
+            drawCircle(color, width * 0.22f, Offset(width * 0.57f + dx, height * 0.36f + dy))
+            drawCircle(color, width * 0.14f, Offset(width * 0.76f + dx, height * 0.46f + dy))
+        }
+
+        fun sun(center: Offset, radius: Float) {
+            drawCircle(sunColor, radius, center)
+            repeat(8) { index ->
+                val angle = index * Math.PI / 4.0
+                val inner = radius * 1.35f
+                val outer = radius * 1.75f
+                drawLine(
+                    color = sunColor,
+                    start = Offset(
+                        center.x + cos(angle).toFloat() * inner,
+                        center.y + sin(angle).toFloat() * inner
+                    ),
+                    end = Offset(
+                        center.x + cos(angle).toFloat() * outer,
+                        center.y + sin(angle).toFloat() * outer
+                    ),
+                    strokeWidth = 1.2.dp.toPx()
+                )
+            }
+        }
+
+        when (kind) {
+            WeatherIconKind.FULL_SUN -> sun(
+                Offset(size.width / 2, size.height / 2),
+                size.width * 0.18f
+            )
+            WeatherIconKind.PARTLY_SUN -> {
+                sun(Offset(size.width * 0.35f, size.height * 0.32f), size.width * 0.14f)
+                cloud(dx = size.width * 0.12f, dy = size.height * 0.18f)
+            }
+            WeatherIconKind.CLOUDY -> cloud()
+            WeatherIconKind.RAIN -> {
+                cloud(dy = -size.height * 0.08f)
+                repeat(3) { index ->
+                    val x = size.width * (0.30f + index * 0.20f)
+                    drawLine(
+                        color = rainColor,
+                        start = Offset(x, size.height * 0.78f),
+                        end = Offset(x - size.width * 0.06f, size.height * 0.98f),
+                        strokeWidth = 1.5.dp.toPx()
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun WeatherLocationDialog(
+    current: WeatherLocation,
+    onDismiss: () -> Unit,
+    onSave: (WeatherLocation) -> Unit
+) {
+    var name by remember(current) { mutableStateOf(current.name) }
+    var latitude by remember(current) { mutableStateOf(current.latitude.toString()) }
+    var longitude by remember(current) { mutableStateOf(current.longitude.toString()) }
+    var error by remember(current) { mutableStateOf<String?>(null) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Wetterort ändern") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    label = { Text("Ortsname") },
+                    singleLine = true
+                )
+                OutlinedTextField(
+                    value = latitude,
+                    onValueChange = { latitude = it },
+                    label = { Text("Breitengrad") },
+                    singleLine = true
+                )
+                OutlinedTextField(
+                    value = longitude,
+                    onValueChange = { longitude = it },
+                    label = { Text("Längengrad") },
+                    singleLine = true
+                )
+                if (error != null) {
+                    Text(
+                        text = error!!,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    val latitudeValue = latitude.toDoubleOrNull()
+                    val longitudeValue = longitude.toDoubleOrNull()
+                    if (name.isBlank() || latitudeValue == null || longitudeValue == null ||
+                        latitudeValue !in -90.0..90.0 || longitudeValue !in -180.0..180.0
+                    ) {
+                        error = "Bitte gültigen Ortsnamen und Koordinaten eingeben."
+                    } else {
+                        onSave(WeatherLocation(name.trim(), latitudeValue, longitudeValue))
+                    }
+                }
+            ) {
+                Text("Speichern")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Abbrechen")
+            }
+        }
+    )
+}
+
+private data class WeatherTick(
+    val value: Double,
+    val prefix: String = ""
+)

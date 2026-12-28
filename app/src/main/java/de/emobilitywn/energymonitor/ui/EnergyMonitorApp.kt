@@ -58,16 +58,20 @@ import de.emobilitywn.energymonitor.data.PriceAxisScale
 import de.emobilitywn.energymonitor.data.PriceDaySelection
 import de.emobilitywn.energymonitor.data.PricePoint
 import de.emobilitywn.energymonitor.data.PriceWindow
+import de.emobilitywn.energymonitor.data.WeatherLocation
+import de.emobilitywn.energymonitor.data.WindUnit
 import kotlin.math.abs
 import kotlinx.coroutines.delay
 
 @Composable
 fun EnergyMonitorApp(
     viewModel: EnergyViewModel,
+    weatherViewModel: WeatherViewModel,
     darkTheme: Boolean,
     onToggleTheme: () -> Unit
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val weatherState by weatherViewModel.uiState.collectAsStateWithLifecycle()
     val lifecycleOwner = LocalLifecycleOwner.current
     LaunchedEffect(viewModel, lifecycleOwner) {
         lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -75,6 +79,15 @@ fun EnergyMonitorApp(
             while (true) {
                 delay(60_000)
                 viewModel.refresh()
+            }
+        }
+    }
+    LaunchedEffect(weatherViewModel, lifecycleOwner) {
+        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            weatherViewModel.refresh()
+            while (true) {
+                delay(900_000)
+                weatherViewModel.refresh()
             }
         }
     }
@@ -87,11 +100,14 @@ fun EnergyMonitorApp(
     ) {
         MonitorHeader(
             darkTheme = darkTheme,
-            isRefreshing = state.isRefreshing,
+            isRefreshing = state.isRefreshing || weatherState.isLoading,
             onToggleTheme = onToggleTheme,
-            onRefresh = viewModel::refresh
+            onRefresh = {
+                viewModel.refresh()
+                weatherViewModel.refresh()
+            }
         )
-        if (state.isRefreshing) {
+        if (state.isRefreshing || weatherState.isLoading) {
             LinearProgressIndicator(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -104,11 +120,20 @@ fun EnergyMonitorApp(
             snapshot == null -> ErrorContent(
                 message = state.errorMessage
                     ?: "Noch keine Energiedaten verfügbar.",
-                onRetry = viewModel::refresh
+                onRetry = {
+                    viewModel.refresh()
+                    weatherViewModel.refresh()
+                }
             )
             else -> DashboardContent(
                 snapshot = snapshot,
                 errorMessage = state.errorMessage,
+                weatherState = weatherState,
+                onWindUnitChange = weatherViewModel::setWindUnit,
+                onSaveWeatherLocation = { location ->
+                    weatherViewModel.updateLocation(location.name, location.latitude, location.longitude)
+                },
+                onRefreshWeather = weatherViewModel::refresh,
                 modifier = Modifier.weight(1f)
             )
         }
@@ -202,6 +227,10 @@ private fun ErrorContent(
 private fun DashboardContent(
     snapshot: EnergySnapshot,
     errorMessage: String?,
+    weatherState: WeatherUiState,
+    onWindUnitChange: (WindUnit) -> Unit,
+    onSaveWeatherLocation: (WeatherLocation) -> Unit,
+    onRefreshWeather: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     LazyColumn(
@@ -255,6 +284,14 @@ private fun DashboardContent(
                     PowerHistoryChart(snapshot.powerHistory)
                 }
             }
+        }
+        item {
+            WeatherCard(
+                state = weatherState,
+                onWindUnitChange = onWindUnitChange,
+                onSaveLocation = onSaveWeatherLocation,
+                onRefresh = onRefreshWeather
+            )
         }
         item {
             FrequencyCard(snapshot.frequency)
@@ -751,6 +788,11 @@ private fun SourceCard(snapshot: EnergySnapshot) {
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
+        Text(
+            text = "Wettervorhersage: Datenbasis Deutscher Wetterdienst (DWD) über Bright Sky; DWD-Nutzungsbedingungen. Wetterort manuell gespeichert, keine GPS-Abfrage.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
         if (snapshot.isPowerStale) {
             Text(
                 text = "Die Leistungsdaten sind von der Quelle als verzögert markiert.",
@@ -770,7 +812,7 @@ private fun SourceCard(snapshot: EnergySnapshot) {
             }
         }
         Text(
-            text = "Aktualisierung alle 60 Sekunden im Vordergrund · zuletzt ${formatTimestamp(snapshot.updatedAtEpochSeconds)} · keine Standortfreigabe, keine Analyse-Dienste",
+            text = "Aktualisierung alle 60 Sekunden im Vordergrund · zuletzt ${formatTimestamp(snapshot.updatedAtEpochSeconds)} · keine GPS-Standortfreigabe, keine Analyse-Dienste",
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -778,7 +820,7 @@ private fun SourceCard(snapshot: EnergySnapshot) {
 }
 
 @Composable
-private fun SectionCard(
+internal fun SectionCard(
     title: String,
     modifier: Modifier = Modifier,
     subtitle: String? = null,

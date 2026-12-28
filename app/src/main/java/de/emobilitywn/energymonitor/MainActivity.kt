@@ -13,6 +13,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import de.emobilitywn.energymonitor.ui.EnergyMonitorApp
 import de.emobilitywn.energymonitor.ui.EnergyTheme
 import de.emobilitywn.energymonitor.ui.EnergyViewModel
+import de.emobilitywn.energymonitor.ui.WeatherViewModel
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -30,8 +31,10 @@ class MainActivity : ComponentActivity() {
                 val viewModel: EnergyViewModel = viewModel(
                     factory = EnergyViewModel.Factory
                 )
+                val weatherViewModel: WeatherViewModel = viewModel()
                 EnergyMonitorApp(
                     viewModel = viewModel,
+                    weatherViewModel = weatherViewModel,
                     darkTheme = darkTheme,
                     onToggleTheme = { themeOverride = if (darkTheme) 0 else 1 }
                 )

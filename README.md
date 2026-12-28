@@ -8,6 +8,7 @@ Native Android-App für den deutschen Stromnetz- und Börsenpreis-Monitor. Die O
 - Verbrauch, Erneuerbaren-Anteil und CO₂-Intensität
 - Strommix im Stil von stromnetz-live.de mit Leistung und prozentualen Anteilen
 - 24-Stunden-Verlauf für Verbrauch, Wind und Solar mit aktuellen Legendenwerten
+- Wetterlage mit 24-Stunden-Vorhersage für Waiblingen (änderbar), Wind in kn/km/h, Sonnenschein, Wettersymbolen und Temperaturen
 - Day-Ahead-Preise als Step-Area-Chart mit Heute-/Morgen-/2-Tage-Auswahl und dynamischer Y-Achse
 - Automatischer 2-Tage-Wechsel von Gestern/Heute zu Heute/Morgen nach Veröffentlichung des Folgetags
 - Umschaltung zwischen 15-Minuten-Werten und Stundenmitteln, Current-price-Kreis und aktueller Preislinie
@@ -17,15 +18,16 @@ Native Android-App für den deutschen Stromnetz- und Börsenpreis-Monitor. Die O
 
 ## Datenquellen
 
-Die App ruft HTTPS-JSON-Endpunkte von `stromnetz-live.de` und `api.energy-charts.info` ab:
+Die App ruft HTTPS-JSON-Endpunkte von `stromnetz-live.de`, `api.energy-charts.info` und `api.brightsky.dev` ab:
 
 - `https://stromnetz-live.de/api/live` für SMARD-Strommix, Last, Erzeugungsverlauf und aktuelle Day-Ahead-Preise
 - `https://stromnetz-live.de/api/freq` für Netzfrequenz und Netzphysik
 - `https://api.energy-charts.info/price` für historische Day-Ahead-Preise des Vortags
+- `https://api.brightsky.dev/weather` für die 24-Stunden-Wettervorhersage mit DWD-Daten
 
-Stromnetz Live weist die zugrunde liegenden Daten als BNetzA SMARD sowie ENTSO-E/Fraunhofer-ISE-Daten aus. Energy-Charts wird von Fraunhofer ISE bereitgestellt; die Preisdaten stammen aus BNetzA SMARD und stehen unter CC BY 4.0. Erzeugungs- und Lastdaten können verzögert sein. Börsenpreise sind netto und enthalten keine Steuern, Umlagen oder Netzentgelte.
+Stromnetz Live weist die zugrunde liegenden Daten als BNetzA SMARD sowie ENTSO-E/Fraunhofer-ISE-Daten aus. Energy-Charts wird von Fraunhofer ISE bereitgestellt; die Preisdaten stammen aus BNetzA SMARD und stehen unter CC BY 4.0. Bright Sky stellt Wetterbeobachtungen und MOSMIX-Prognosen des Deutschen Wetterdienstes (DWD) bereit; es gelten die [DWD-Nutzungsbedingungen](https://www.dwd.de/DE/service/nutzungsbedingungen/nutzungsbedingungen_node.html). Erzeugungs- und Lastdaten können verzögert sein. Börsenpreise sind netto und enthalten keine Steuern, Umlagen oder Netzentgelte.
 
-Es werden keine Webviews, externen CDNs, Tracking- oder Analyse-Dienste verwendet. Standortdaten werden nicht abgefragt.
+Es werden keine Webviews, externen CDNs, Tracking- oder Analyse-Dienste verwendet. GPS-Standortdaten werden nicht abgefragt; der manuell eingestellte Wetterort und die Windeinheit werden lokal auf dem Gerät gespeichert.
 
 ## Projektstruktur
 

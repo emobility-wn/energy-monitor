@@ -1,0 +1,124 @@
+package de.emobilitywn.energymonitor.ui
+
+import android.app.Application
+import android.content.Context
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import de.emobilitywn.energymonitor.data.BrightSkyWeatherRepository
+import de.emobilitywn.energymonitor.data.HttpJsonClient
+import de.emobilitywn.energymonitor.data.WeatherHour
+import de.emobilitywn.energymonitor.data.WeatherLocation
+import de.emobilitywn.energymonitor.data.WeatherRepository
+import de.emobilitywn.energymonitor.data.WindUnit
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+
+data class WeatherUiState(
+    val location: WeatherLocation,
+    val hours: List<WeatherHour> = emptyList(),
+    val windUnit: WindUnit = WindUnit.KMH,
+    val isLoading: Boolean = true,
+    val errorMessage: String? = null
+)
+
+class WeatherViewModel(
+    application: Application,
+    private val repository: WeatherRepository
+) : AndroidViewModel(application) {
+    constructor(application: Application) : this(
+        application,
+        BrightSkyWeatherRepository(HttpJsonClient())
+    )
+
+    private val preferences = application.getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE)
+    private val mutableState = MutableStateFlow(
+        WeatherUiState(
+            location = readLocation(),
+            windUnit = readWindUnit(),
+            isLoading = true
+        )
+    )
+    val uiState: StateFlow<WeatherUiState> = mutableState.asStateFlow()
+    private var refreshJob: Job? = null
+
+    init {
+        refresh()
+    }
+
+    fun refresh() {
+        if (refreshJob?.isActive == true) return
+        refreshJob = viewModelScope.launch {
+            mutableState.update { it.copy(isLoading = true, errorMessage = null) }
+            try {
+                val snapshot = repository.loadForecast(mutableState.value.location)
+                mutableState.update {
+                    it.copy(
+                        hours = snapshot.hours,
+                        isLoading = false,
+                        errorMessage = null
+                    )
+                }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                mutableState.update {
+                    it.copy(
+                        isLoading = false,
+                        errorMessage = "Wetterdaten konnten nicht geladen werden. Bitte erneut versuchen."
+                    )
+                }
+            }
+        }
+    }
+
+    fun updateLocation(name: String, latitude: Double, longitude: Double) {
+        val cleanedName = name.trim()
+        require(cleanedName.isNotEmpty()) { "Ortsname fehlt" }
+        require(latitude in -90.0..90.0) { "Ungültiger Breitengrad" }
+        require(longitude in -180.0..180.0) { "Ungültiger Längengrad" }
+        preferences.edit()
+            .putString(KEY_NAME, cleanedName)
+            .putFloat(KEY_LATITUDE, latitude.toFloat())
+            .putFloat(KEY_LONGITUDE, longitude.toFloat())
+            .apply()
+        mutableState.update {
+            it.copy(location = WeatherLocation(cleanedName, latitude, longitude))
+        }
+        refresh()
+    }
+
+    fun setWindUnit(unit: WindUnit) {
+        preferences.edit().putString(KEY_WIND_UNIT, unit.name).apply()
+        mutableState.update { it.copy(windUnit = unit) }
+    }
+
+    private fun readLocation(): WeatherLocation {
+        val name = preferences.getString(KEY_NAME, DEFAULT_LOCATION.name) ?: DEFAULT_LOCATION.name
+        val latitude = preferences.getFloat(KEY_LATITUDE, DEFAULT_LOCATION.latitude.toFloat()).toDouble()
+        val longitude = preferences.getFloat(KEY_LONGITUDE, DEFAULT_LOCATION.longitude.toFloat()).toDouble()
+        if (name.isBlank() || latitude !in -90.0..90.0 || longitude !in -180.0..180.0) {
+            return DEFAULT_LOCATION
+        }
+        return WeatherLocation(name, latitude, longitude)
+    }
+
+    private fun readWindUnit(): WindUnit {
+        val stored = preferences.getString(KEY_WIND_UNIT, WindUnit.KMH.name)
+        return runCatching { WindUnit.valueOf(stored ?: WindUnit.KMH.name) }
+            .getOrDefault(WindUnit.KMH)
+    }
+
+    companion object {
+        val DEFAULT_LOCATION = WeatherLocation("Waiblingen", 48.8269, 9.3129)
+        private const val PREFERENCES_NAME = "weather_settings"
+        private const val KEY_NAME = "location_name"
+        private const val KEY_LATITUDE = "location_latitude"
+        private const val KEY_LONGITUDE = "location_longitude"
+        private const val KEY_WIND_UNIT = "wind_unit"
+    }
+}
