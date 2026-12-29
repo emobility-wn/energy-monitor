@@ -61,7 +61,8 @@ fun WeatherCard(
     onDetectLocation: () -> Unit,
     detectedLocations: Flow<WeatherLocation>,
     onGeocodeLocation: (String) -> Unit,
-    geocodedLocations: Flow<WeatherLocation>,
+    onGeocodedLocationHandled: () -> Unit,
+    onCancelGeocoding: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     var showLocationDialog by remember { mutableStateOf(false) }
@@ -117,10 +118,13 @@ fun WeatherCard(
             state = state,
             detectedLocations = detectedLocations,
             onDetectLocation = onDetectLocation,
-            geocodedLocations = geocodedLocations,
             onGeocodeLocation = onGeocodeLocation,
+            onGeocodedLocationHandled = onGeocodedLocationHandled,
             onLocationDetected = { showLocationDialog = false },
-            onDismiss = { showLocationDialog = false },
+            onDismiss = {
+                onCancelGeocoding()
+                showLocationDialog = false
+            },
             onSave = {
                 onSaveLocation(it)
                 showLocationDialog = false
@@ -420,13 +424,14 @@ private fun WeatherLocationDialog(
     state: WeatherUiState,
     detectedLocations: Flow<WeatherLocation>,
     onDetectLocation: () -> Unit,
-    geocodedLocations: Flow<WeatherLocation>,
     onGeocodeLocation: (String) -> Unit,
+    onGeocodedLocationHandled: () -> Unit,
     onLocationDetected: () -> Unit,
     onDismiss: () -> Unit,
     onSave: (WeatherLocation) -> Unit
 ) {
     val current = state.location
+    val geocodedLocation = state.geocodedLocation
     var name by remember(current) { mutableStateOf(current.name) }
     var latitude by remember(current) { mutableStateOf(current.latitude.toString()) }
     var longitude by remember(current) { mutableStateOf(current.longitude.toString()) }
@@ -434,12 +439,13 @@ private fun WeatherLocationDialog(
     LaunchedEffect(detectedLocations) {
         detectedLocations.collect { onLocationDetected() }
     }
-    LaunchedEffect(geocodedLocations) {
-        geocodedLocations.collect { location ->
-            name = location.name
-            latitude = location.latitude.toString()
-            longitude = location.longitude.toString()
+    LaunchedEffect(geocodedLocation) {
+        if (geocodedLocation != null) {
+            name = geocodedLocation.name
+            latitude = geocodedLocation.latitude.toString()
+            longitude = geocodedLocation.longitude.toString()
             error = null
+            onGeocodedLocationHandled()
         }
     }
     AlertDialog(

@@ -33,6 +33,7 @@ data class WeatherUiState(
     val errorMessage: String? = null,
     val isDetectingLocation: Boolean = false,
     val isGeocodingLocation: Boolean = false,
+    val geocodedLocation: WeatherLocation? = null,
     val locationError: String? = null
 )
 
@@ -60,8 +61,6 @@ class WeatherViewModel(
     val uiState: StateFlow<WeatherUiState> = mutableState.asStateFlow()
     private val _detectedLocations = MutableSharedFlow<WeatherLocation>()
     val detectedLocations: SharedFlow<WeatherLocation> = _detectedLocations.asSharedFlow()
-    private val _geocodedLocations = MutableSharedFlow<WeatherLocation>()
-    val geocodedLocations: SharedFlow<WeatherLocation> = _geocodedLocations.asSharedFlow()
     private var refreshJob: Job? = null
     private var locationJob: Job? = null
     private var geocodingJob: Job? = null
@@ -105,6 +104,7 @@ class WeatherViewModel(
                 it.copy(
                     isDetectingLocation = true,
                     isGeocodingLocation = false,
+                    geocodedLocation = null,
                     locationError = null
                 )
             }
@@ -131,7 +131,9 @@ class WeatherViewModel(
         if (mutableState.value.isDetectingLocation || mutableState.value.isGeocodingLocation) return
         val cleanedName = name.trim()
         if (cleanedName.isEmpty()) {
-            mutableState.update { it.copy(locationError = "Bitte gib einen Ortsnamen ein.") }
+            mutableState.update {
+                it.copy(geocodedLocation = null, locationError = "Bitte gib einen Ortsnamen ein.")
+            }
             return
         }
         locationJob?.cancel()
@@ -141,26 +143,46 @@ class WeatherViewModel(
                 it.copy(
                     isDetectingLocation = false,
                     isGeocodingLocation = true,
+                    geocodedLocation = null,
                     locationError = null
                 )
             }
             try {
                 val location = locationSearcher.search(cleanedName)
                 mutableState.update {
-                    it.copy(isGeocodingLocation = false, locationError = null)
+                    it.copy(
+                        isGeocodingLocation = false,
+                        geocodedLocation = location,
+                        locationError = null
+                    )
                 }
-                _geocodedLocations.tryEmit(location)
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
                 mutableState.update {
                     it.copy(
                         isGeocodingLocation = false,
+                        geocodedLocation = null,
                         locationError = error.message
                             ?: "Ort konnte nicht gefunden werden. Bitte versuche es erneut."
                     )
                 }
             }
+        }
+    }
+
+    fun onGeocodedLocationHandled() {
+        mutableState.update { it.copy(geocodedLocation = null) }
+    }
+
+    fun cancelGeocoding() {
+        geocodingJob?.cancel()
+        mutableState.update {
+            it.copy(
+                isGeocodingLocation = false,
+                geocodedLocation = null,
+                locationError = null
+            )
         }
     }
 
@@ -201,6 +223,7 @@ class WeatherViewModel(
                 location = location,
                 isDetectingLocation = false,
                 isGeocodingLocation = false,
+                geocodedLocation = null,
                 locationError = null
             )
         }

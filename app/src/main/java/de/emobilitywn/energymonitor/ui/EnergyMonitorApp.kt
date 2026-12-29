@@ -139,7 +139,8 @@ fun EnergyMonitorApp(
                 onDetectLocation = onDetectLocation,
                 detectedLocations = weatherViewModel.detectedLocations,
                 onGeocodeLocation = weatherViewModel::geocodeLocation,
-                geocodedLocations = weatherViewModel.geocodedLocations,
+                onGeocodedLocationHandled = weatherViewModel::onGeocodedLocationHandled,
+                onCancelGeocoding = weatherViewModel::cancelGeocoding,
                 modifier = Modifier.weight(1f)
             )
         }
@@ -240,7 +241,8 @@ private fun DashboardContent(
     onDetectLocation: () -> Unit,
     detectedLocations: Flow<WeatherLocation>,
     onGeocodeLocation: (String) -> Unit,
-    geocodedLocations: Flow<WeatherLocation>,
+    onGeocodedLocationHandled: () -> Unit,
+    onCancelGeocoding: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     LazyColumn(
@@ -304,7 +306,8 @@ private fun DashboardContent(
                 onDetectLocation = onDetectLocation,
                 detectedLocations = detectedLocations,
                 onGeocodeLocation = onGeocodeLocation,
-                geocodedLocations = geocodedLocations
+                onGeocodedLocationHandled = onGeocodedLocationHandled,
+                onCancelGeocoding = onCancelGeocoding
             )
         }
         item {
