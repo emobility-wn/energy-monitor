@@ -4,6 +4,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -126,6 +127,7 @@ private fun WindChart(
     val maximum = values.maxOrNull() ?: 0.0
     val average = if (values.isEmpty()) 0.0 else values.average()
     val unit = if (state.windUnit == WindUnit.KN) "kn" else "km/h"
+    val scale = WeatherScale.of(minimum, maximum)
     val ticks = listOf(
         WeatherTick(minimum, "min "),
         WeatherTick(average, "Ø "),
@@ -153,7 +155,7 @@ private fun WindChart(
         WeatherBars(
             hours = state.hours,
             values = values,
-            maximum = maximum.coerceAtLeast(0.1),
+            scale = scale,
             ticks = ticks,
             unit = unit,
             barColor = MaterialTheme.colorScheme.primary
@@ -173,7 +175,7 @@ private fun SunChart(hours: List<WeatherHour>) {
         WeatherBars(
             hours = hours,
             values = values,
-            maximum = 60.0,
+            scale = WeatherScale.of(0.0, 60.0),
             ticks = listOf(
                 WeatherTick(30.0),
                 WeatherTick(60.0)
@@ -190,7 +192,7 @@ private fun SunChart(hours: List<WeatherHour>) {
 private fun WeatherBars(
     hours: List<WeatherHour>,
     values: List<Double>,
-    maximum: Double,
+    scale: WeatherScale,
     ticks: List<WeatherTick>,
     unit: String,
     barColor: Color,
@@ -221,7 +223,7 @@ private fun WeatherBars(
             }
         }
         Row(modifier = Modifier.fillMaxWidth()) {
-            WeatherYAxis(ticks, maximum, unit)
+            WeatherYAxis(ticks, scale, unit)
             Box(
                 modifier = Modifier
                     .weight(1f)
@@ -229,7 +231,7 @@ private fun WeatherBars(
             ) {
                 Canvas(modifier = Modifier.fillMaxSize()) {
                     ticks.forEach { tick ->
-                        val fraction = (tick.value / maximum).toFloat().coerceIn(0f, 1f)
+                        val fraction = scale.fraction(tick.value)
                         val y = size.height * (1f - fraction)
                         drawLine(
                             color = Color.Gray.copy(alpha = 0.35f),
@@ -241,7 +243,7 @@ private fun WeatherBars(
                 }
                 Row(modifier = Modifier.fillMaxSize()) {
                     values.forEach { value ->
-                        val fraction = (value / maximum).toFloat().coerceIn(0f, 1f)
+                        val fraction = scale.fraction(value)
                         Box(
                             modifier = Modifier
                                 .weight(1f)
@@ -261,31 +263,68 @@ private fun WeatherBars(
                 }
             }
         }
-        Row(modifier = Modifier.fillMaxWidth()) {
-            Spacer(modifier = Modifier.width(64.dp))
-            Row(modifier = Modifier.weight(1f)) {
-                hours.forEachIndexed { index, hour ->
-                    Box(
-                        modifier = Modifier.weight(1f),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        if (index % 3 == 0) {
-                            val text = if (showTemperature) {
-                                "${formatHour(hour.timestampEpochSeconds)}\n" +
-                                    "${formatDecimal(hour.temperatureCelsius, 0)}°"
-                            } else {
-                                formatHour(hour.timestampEpochSeconds)
+        if (showTemperature) {
+            Row(modifier = Modifier.fillMaxWidth()) {
+                Spacer(modifier = Modifier.width(64.dp))
+                Row(modifier = Modifier.weight(1f)) {
+                    hours.forEachIndexed { index, hour ->
+                        Box(
+                            modifier = Modifier.weight(1f),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (index % 3 == 0) {
+                                Text(
+                                    text = "${formatDecimal(hour.temperatureCelsius, 0)}°",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontSize = 9.sp,
+                                    textAlign = TextAlign.Center
+                                )
                             }
-                            Text(
-                                text = text,
-                                style = MaterialTheme.typography.labelSmall,
-                                fontSize = 9.sp,
-                                textAlign = TextAlign.Center
-                            )
                         }
                     }
                 }
             }
+        }
+        WeatherTimeAxis()
+    }
+}
+
+@Composable
+private fun WeatherTimeAxis() {
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Row(modifier = Modifier.fillMaxWidth()) {
+            Spacer(modifier = Modifier.width(64.dp))
+            BoxWithConstraints(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(20.dp)
+            ) {
+                val labelWidth = 48.dp
+                weatherTimeLabels.forEach { label ->
+                    val x = (maxWidth * label.fraction - labelWidth / 2)
+                        .coerceIn(0.dp, maxWidth - labelWidth)
+                    Text(
+                        text = label.text,
+                        modifier = Modifier
+                            .offset(x = x)
+                            .width(labelWidth),
+                        style = MaterialTheme.typography.labelSmall,
+                        fontSize = 9.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center
+                    )
+                }
+            }
+        }
+        Row(modifier = Modifier.fillMaxWidth()) {
+            Spacer(modifier = Modifier.width(64.dp))
+            Text(
+                text = "Uhrzeit",
+                modifier = Modifier.weight(1f),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center
+            )
         }
     }
 }
@@ -293,7 +332,7 @@ private fun WeatherBars(
 @Composable
 private fun WeatherYAxis(
     ticks: List<WeatherTick>,
-    maximum: Double,
+    scale: WeatherScale,
     unit: String
 ) {
     Box(
@@ -302,7 +341,7 @@ private fun WeatherYAxis(
             .height(WeatherChartHeight)
     ) {
         ticks.forEach { tick ->
-            val fraction = (tick.value / maximum).toFloat().coerceIn(0f, 1f)
+            val fraction = scale.fraction(tick.value)
             val y = WeatherChartHeight * (1f - fraction) - 8.dp
             Text(
                 text = "${tick.prefix}${formatDecimal(tick.value, 1)} $unit",
