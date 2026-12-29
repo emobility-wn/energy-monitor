@@ -49,6 +49,40 @@ object PriceAnalytics {
         return best
     }
 
+    fun findBestSixHourWindows(
+        prices: List<PricePoint>,
+        currentTimeEpochSeconds: Long,
+        zone: ZoneId = ZoneId.of("Europe/Berlin"),
+        windowCount: Int = 4
+    ): List<PriceWindow> {
+        require(windowCount > 0)
+        val today = Instant.ofEpochSecond(currentTimeEpochSeconds).atZone(zone).toLocalDate()
+        val rangeStart = today.atStartOfDay(zone).toInstant().epochSecond
+        val rangeEnd = today.plusDays(2).atStartOfDay(zone).toInstant().epochSecond
+        val boundedPrices = prices.filter {
+            it.timestampEpochSeconds >= rangeStart && it.timestampEpochSeconds < rangeEnd
+        }.sortedBy { it.timestampEpochSeconds }
+        val interval = inferPriceInterval(boundedPrices)
+        if (interval <= 0 || SIX_HOURS_SECONDS % interval != 0L) return emptyList()
+        val pointsPerWindow = SIX_HOURS_SECONDS / interval
+        if (pointsPerWindow <= 0 || pointsPerWindow > 10_000) return emptyList()
+
+        val candidates = boundedPrices.map { it.timestampEpochSeconds }
+            .distinct()
+            .filter { timestamp ->
+                val localTime = Instant.ofEpochSecond(timestamp).atZone(zone)
+                timestamp >= rangeStart &&
+                    timestamp + SIX_HOURS_SECONDS <= rangeEnd &&
+                    localTime.minute == 0 &&
+                    localTime.second == 0
+            }
+            .sorted()
+            .mapNotNull { start ->
+                completePriceWindow(boundedPrices, start, interval, pointsPerWindow)
+            }
+        return selectNonOverlappingWindows(candidates, windowCount)
+    }
+
     fun aggregateByHour(prices: List<PricePoint>): List<PricePoint> {
         return prices.sortedBy { it.timestampEpochSeconds }
             .groupBy { point ->
@@ -179,6 +213,97 @@ object PriceAnalytics {
         if (values.isEmpty()) return null
         return values.sumOf { it.ctKwh } / values.size
     }
+
+    private fun completePriceWindow(
+        prices: List<PricePoint>,
+        startEpochSeconds: Long,
+        intervalSeconds: Long,
+        pointsPerWindow: Long
+    ): PriceWindow? {
+        val endEpochSeconds = startEpochSeconds + SIX_HOURS_SECONDS
+        val windowPrices = prices.filter {
+            it.timestampEpochSeconds >= startEpochSeconds &&
+                it.timestampEpochSeconds < endEpochSeconds
+        }
+        if (windowPrices.size.toLong() != pointsPerWindow) return null
+        var expectedTimestamp = startEpochSeconds
+        var sum = 0.0
+        windowPrices.forEach { point ->
+            if (point.timestampEpochSeconds != expectedTimestamp) return null
+            sum += point.ctKwh
+            expectedTimestamp += intervalSeconds
+        }
+        return PriceWindow(
+            startEpochSeconds = startEpochSeconds,
+            endEpochSeconds = endEpochSeconds,
+            averageCtKwh = sum / windowPrices.size,
+            dayLabel = null
+        )
+    }
+
+    internal fun selectNonOverlappingWindows(
+        candidates: List<PriceWindow>,
+        windowCount: Int
+    ): List<PriceWindow> {
+        if (candidates.isEmpty()) return emptyList()
+        val sorted = candidates.sortedBy { it.endEpochSeconds }
+        val previousCounts = IntArray(sorted.size)
+        sorted.indices.forEach { index ->
+            var low = 0
+            var high = index - 1
+            var count = 0
+            while (low <= high) {
+                val middle = (low + high) / 2
+                if (sorted[middle].endEpochSeconds <= sorted[index].startEpochSeconds) {
+                    count = middle + 1
+                    low = middle + 1
+                } else {
+                    high = middle - 1
+                }
+            }
+            previousCounts[index] = count
+        }
+
+        val selections = Array(sorted.size + 1) {
+            arrayOfNulls<WindowSelection>(windowCount + 1)
+        }
+        for (index in 0..sorted.size) {
+            selections[index][0] = WindowSelection(0.0, emptyList())
+        }
+        for (index in 1..sorted.size) {
+            val candidate = sorted[index - 1]
+            for (count in 1..windowCount) {
+                val skip = selections[index - 1][count]
+                val previous = selections[previousCounts[index - 1]][count - 1]
+                val take = previous?.let {
+                    WindowSelection(
+                        totalAverage = it.totalAverage + candidate.averageCtKwh,
+                        windows = it.windows + candidate
+                    )
+                }
+                selections[index][count] = when {
+                    skip == null -> take
+                    take == null -> skip
+                    take.totalAverage < skip.totalAverage -> take
+                    else -> skip
+                }
+            }
+        }
+        for (count in windowCount downTo 1) {
+            val selection = selections[sorted.size][count]
+            if (selection != null) {
+                return selection.windows.sortedBy { it.startEpochSeconds }
+            }
+        }
+        return emptyList()
+    }
+
+    private data class WindowSelection(
+        val totalAverage: Double,
+        val windows: List<PriceWindow>
+    )
+
+    private const val SIX_HOURS_SECONDS = 21_600L
 
     private fun inferPriceInterval(prices: List<PricePoint>): Long {
         val timestamps = prices.map { it.timestampEpochSeconds }.distinct().sorted()

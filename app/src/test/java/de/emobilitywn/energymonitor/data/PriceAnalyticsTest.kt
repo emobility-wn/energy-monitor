@@ -161,6 +161,88 @@ class PriceAnalyticsTest {
         assertEquals(listOf(-6.0, -3.0, 0.0, 3.0, 6.0), scale.ticks)
     }
 
+    @Test
+    fun findsFourCheapestNonOverlappingSixHourWindows() {
+        val zone = ZoneId.of("UTC")
+        val today = LocalDate.of(2026, 12, 28)
+        val dayStart = today.atStartOfDay(zone).toInstant().epochSecond
+        val prices = hourlyPrices(today, zone, days = 1)
+        setBlockPrice(prices, dayStart, startHour = 0, price = 1.0)
+        setBlockPrice(prices, dayStart, startHour = 6, price = 2.0)
+        setBlockPrice(prices, dayStart, startHour = 12, price = 3.0)
+        setBlockPrice(prices, dayStart, startHour = 18, price = 4.0)
+        val now = today.atTime(12, 0).atZone(zone).toInstant().epochSecond
+
+        val windows = PriceAnalytics.findBestSixHourWindows(prices, now, zone)
+
+        assertEquals(
+            listOf(0L, 6L, 12L, 18L).map { dayStart + it * 3_600L },
+            windows.map { it.startEpochSeconds }
+        )
+        assertEquals(listOf(1.0, 2.0, 3.0, 4.0), windows.map { it.averageCtKwh })
+    }
+
+    @Test
+    fun findsSixHourWindowAcrossMidnight() {
+        val zone = ZoneId.of("UTC")
+        val today = LocalDate.of(2026, 12, 28)
+        val dayStart = today.atStartOfDay(zone).toInstant().epochSecond
+        val prices = hourlyPrices(today, zone, days = 2)
+        setBlockPrice(prices, dayStart, startHour = 0, price = 2.0)
+        setBlockPrice(prices, dayStart, startHour = 6, price = 3.0)
+        setBlockPrice(prices, dayStart, startHour = 12, price = 4.0)
+        setBlockPrice(prices, dayStart, startHour = 22, price = 1.0)
+        val now = today.atTime(12, 0).atZone(zone).toInstant().epochSecond
+
+        val windows = PriceAnalytics.findBestSixHourWindows(prices, now, zone)
+
+        assertEquals(4, windows.size)
+        assertEquals(
+            listOf(0L, 6L, 12L, 22L).map { dayStart + it * 3_600L },
+            windows.map { it.startEpochSeconds }
+        )
+        val overnight = windows.last()
+        assertEquals(dayStart + 28 * 3_600L, overnight.endEpochSeconds)
+        assertEquals(1.0, overnight.averageCtKwh, 0.0001)
+    }
+
+    @Test
+    fun selectsGlobalBestCombinationInsteadOfGreedyChoice() {
+        val start = 1_000_000L
+        fun candidate(startHour: Long, average: Double) = PriceWindow(
+            startEpochSeconds = start + startHour * 3_600L,
+            endEpochSeconds = start + (startHour + 6) * 3_600L,
+            averageCtKwh = average,
+            dayLabel = null
+        )
+        val candidates = listOf(
+            candidate(startHour = 4, average = 1.0),
+            candidate(startHour = 0, average = 2.0),
+            candidate(startHour = 6, average = 2.0),
+            candidate(startHour = 10, average = 10.0),
+            candidate(startHour = 12, average = 10.0)
+        )
+
+        val selected = PriceAnalytics.selectNonOverlappingWindows(candidates, windowCount = 2)
+
+        assertEquals(
+            listOf(start, start + 6 * 3_600L),
+            selected.map { it.startEpochSeconds }
+        )
+    }
+
+    @Test
+    fun rejectsIncompleteSixHourWindows() {
+        val zone = ZoneId.of("UTC")
+        val today = LocalDate.of(2026, 12, 28)
+        val prices = hourlyPrices(today, zone, days = 1).take(5)
+        val now = today.atTime(12, 0).atZone(zone).toInstant().epochSecond
+
+        val windows = PriceAnalytics.findBestSixHourWindows(prices, now, zone)
+
+        assertTrue(windows.isEmpty())
+    }
+
     private fun completeDay(day: LocalDate, zone: ZoneId): List<PricePoint> {
         val start = day.atStartOfDay(zone).toInstant().epochSecond
         val end = day.plusDays(1).atStartOfDay(zone).toInstant().epochSecond
@@ -168,6 +250,32 @@ class PriceAnalyticsTest {
             .takeWhile { it < end }
             .map { PricePoint(it, 1.0) }
             .toList()
+    }
+
+    private fun hourlyPrices(
+        day: LocalDate,
+        zone: ZoneId,
+        days: Int
+    ): MutableList<PricePoint> {
+        val start = day.atStartOfDay(zone).toInstant().epochSecond
+        val end = day.plusDays(days.toLong()).atStartOfDay(zone).toInstant().epochSecond
+        return generateSequence(start) { it + 3_600L }
+            .takeWhile { it < end }
+            .map { PricePoint(it, 20.0) }
+            .toMutableList()
+    }
+
+    private fun setBlockPrice(
+        prices: MutableList<PricePoint>,
+        dayStart: Long,
+        startHour: Int,
+        price: Double
+    ) {
+        for (hour in startHour until startHour + 6) {
+            val timestamp = dayStart + hour * 3_600L
+            val index = prices.indexOfFirst { it.timestampEpochSeconds == timestamp }
+            prices[index] = prices[index].copy(ctKwh = price)
+        }
     }
 
     @Test

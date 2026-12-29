@@ -37,8 +37,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalUriHandler
@@ -265,6 +267,9 @@ private fun DashboardContent(
                     currentPriceCtKwh = snapshot.currentPriceCtKwh
                 )
             }
+        }
+        item {
+            WallboxOptimusCard(prices = snapshot.prices)
         }
         item {
             PriceCard(
@@ -751,6 +756,84 @@ private fun BestWindowCard(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onPrimaryContainer
             )
+        }
+    }
+}
+
+@Composable
+private fun WallboxOptimusCard(prices: List<PricePoint>) {
+    val windows = remember(prices) {
+        PriceAnalytics.findBestSixHourWindows(
+            prices = prices,
+            currentTimeEpochSeconds = System.currentTimeMillis() / 1_000L
+        )
+    }
+    val barColors = listOf(
+        Color(0xFF2E7D32),
+        Color(0xFFF9A825),
+        Color(0xFFEF6C00),
+        Color(0xFFC62828)
+    )
+    val priceRanks = windows.sortedBy { it.averageCtKwh }
+        .mapIndexed { index, window -> window.startEpochSeconds to index }
+        .toMap()
+
+    SectionCard(
+        title = "Wallbox Optimus",
+        subtitle = "Vier günstigste Ladefenster · je 6 Stunden"
+    ) {
+        if (windows.isEmpty()) {
+            EmptyText("Noch keine vollständigen 6-h-Fenster verfügbar.")
+        } else {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                windows.forEach { window ->
+                    val rank = priceRanks.getValue(window.startEpochSeconds)
+                    val contentColor = if (rank == 1) Color.Black else Color.White
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(150.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(barColors[rank.coerceIn(0, barColors.lastIndex)]),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Text(
+                                    text = "Ø ${formatDecimal(window.averageCtKwh, 1)}",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = contentColor
+                                )
+                                Text(
+                                    text = "ct/kWh",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = contentColor
+                                )
+                            }
+                        }
+                        Text(
+                            text = formatHour(window.startEpochSeconds),
+                            style = MaterialTheme.typography.labelSmall,
+                            textAlign = TextAlign.Center
+                        )
+                        Text(
+                            text = "– ${formatHour(window.endEpochSeconds)}",
+                            style = MaterialTheme.typography.labelSmall,
+                            textAlign = TextAlign.Center
+                        )
+                    }
+                }
+            }
+            if (windows.size < 4) {
+                EmptyText("Für vier Balken werden noch vollständige Preisdaten benötigt.")
+            }
         }
     }
 }
