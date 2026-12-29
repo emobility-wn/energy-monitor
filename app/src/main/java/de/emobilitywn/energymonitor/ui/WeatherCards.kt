@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -23,6 +24,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -42,6 +44,7 @@ import de.emobilitywn.energymonitor.data.WeatherIconKind
 import de.emobilitywn.energymonitor.data.WeatherLocation
 import de.emobilitywn.energymonitor.data.WeatherMapper
 import de.emobilitywn.energymonitor.data.WindUnit
+import kotlinx.coroutines.flow.Flow
 import kotlin.math.cos
 import kotlin.math.sin
 
@@ -53,6 +56,8 @@ fun WeatherCard(
     onWindUnitChange: (WindUnit) -> Unit,
     onSaveLocation: (WeatherLocation) -> Unit,
     onRefresh: () -> Unit,
+    onDetectLocation: () -> Unit,
+    detectedLocations: Flow<WeatherLocation>,
     modifier: Modifier = Modifier
 ) {
     var showLocationDialog by remember { mutableStateOf(false) }
@@ -105,7 +110,10 @@ fun WeatherCard(
     }
     if (showLocationDialog) {
         WeatherLocationDialog(
-            current = state.location,
+            state = state,
+            detectedLocations = detectedLocations,
+            onDetectLocation = onDetectLocation,
+            onLocationDetected = { showLocationDialog = false },
             onDismiss = { showLocationDialog = false },
             onSave = {
                 onSaveLocation(it)
@@ -403,14 +411,21 @@ private fun WeatherIcon(
 
 @Composable
 private fun WeatherLocationDialog(
-    current: WeatherLocation,
+    state: WeatherUiState,
+    detectedLocations: Flow<WeatherLocation>,
+    onDetectLocation: () -> Unit,
+    onLocationDetected: () -> Unit,
     onDismiss: () -> Unit,
     onSave: (WeatherLocation) -> Unit
 ) {
+    val current = state.location
     var name by remember(current) { mutableStateOf(current.name) }
     var latitude by remember(current) { mutableStateOf(current.latitude.toString()) }
     var longitude by remember(current) { mutableStateOf(current.longitude.toString()) }
     var error by remember(current) { mutableStateOf<String?>(null) }
+    LaunchedEffect(detectedLocations) {
+        detectedLocations.collect { onLocationDetected() }
+    }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Wetterort ändern") },
@@ -434,9 +449,26 @@ private fun WeatherLocationDialog(
                     label = { Text("Längengrad") },
                     singleLine = true
                 )
-                if (error != null) {
+                Button(
+                    onClick = {
+                        error = null
+                        onDetectLocation()
+                    },
+                    enabled = !state.isDetectingLocation,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
                     Text(
-                        text = error!!,
+                        if (state.isDetectingLocation) {
+                            "Standort wird ermittelt …"
+                        } else {
+                            "Standort ermitteln"
+                        }
+                    )
+                }
+                val displayedError = error ?: state.locationError
+                if (displayedError != null) {
+                    Text(
+                        text = displayedError,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.error
                     )

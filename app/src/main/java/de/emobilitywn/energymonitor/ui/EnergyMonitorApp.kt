@@ -62,13 +62,15 @@ import de.emobilitywn.energymonitor.data.WeatherLocation
 import de.emobilitywn.energymonitor.data.WindUnit
 import kotlin.math.abs
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 
 @Composable
 fun EnergyMonitorApp(
     viewModel: EnergyViewModel,
     weatherViewModel: WeatherViewModel,
     darkTheme: Boolean,
-    onToggleTheme: () -> Unit
+    onToggleTheme: () -> Unit,
+    onDetectLocation: () -> Unit
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val weatherState by weatherViewModel.uiState.collectAsStateWithLifecycle()
@@ -134,6 +136,8 @@ fun EnergyMonitorApp(
                     weatherViewModel.updateLocation(location.name, location.latitude, location.longitude)
                 },
                 onRefreshWeather = weatherViewModel::refresh,
+                onDetectLocation = onDetectLocation,
+                detectedLocations = weatherViewModel.detectedLocations,
                 modifier = Modifier.weight(1f)
             )
         }
@@ -231,6 +235,8 @@ private fun DashboardContent(
     onWindUnitChange: (WindUnit) -> Unit,
     onSaveWeatherLocation: (WeatherLocation) -> Unit,
     onRefreshWeather: () -> Unit,
+    onDetectLocation: () -> Unit,
+    detectedLocations: Flow<WeatherLocation>,
     modifier: Modifier = Modifier
 ) {
     LazyColumn(
@@ -290,7 +296,9 @@ private fun DashboardContent(
                 state = weatherState,
                 onWindUnitChange = onWindUnitChange,
                 onSaveLocation = onSaveWeatherLocation,
-                onRefresh = onRefreshWeather
+                onRefresh = onRefreshWeather,
+                onDetectLocation = onDetectLocation,
+                detectedLocations = detectedLocations
             )
         }
         item {

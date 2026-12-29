@@ -4,16 +4,21 @@ import android.app.Application
 import android.content.Context
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import de.emobilitywn.energymonitor.data.AndroidLocationDetector
 import de.emobilitywn.energymonitor.data.BrightSkyWeatherRepository
 import de.emobilitywn.energymonitor.data.HttpJsonClient
+import de.emobilitywn.energymonitor.data.LocationDetector
 import de.emobilitywn.energymonitor.data.WeatherHour
 import de.emobilitywn.energymonitor.data.WeatherLocation
 import de.emobilitywn.energymonitor.data.WeatherRepository
 import de.emobilitywn.energymonitor.data.WindUnit
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -23,16 +28,20 @@ data class WeatherUiState(
     val hours: List<WeatherHour> = emptyList(),
     val windUnit: WindUnit = WindUnit.KMH,
     val isLoading: Boolean = true,
-    val errorMessage: String? = null
+    val errorMessage: String? = null,
+    val isDetectingLocation: Boolean = false,
+    val locationError: String? = null
 )
 
 class WeatherViewModel(
     application: Application,
-    private val repository: WeatherRepository
+    private val repository: WeatherRepository,
+    private val locationDetector: LocationDetector = AndroidLocationDetector(application)
 ) : AndroidViewModel(application) {
     constructor(application: Application) : this(
         application,
-        BrightSkyWeatherRepository(HttpJsonClient())
+        BrightSkyWeatherRepository(HttpJsonClient()),
+        AndroidLocationDetector(application)
     )
 
     private val preferences = application.getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE)
@@ -44,14 +53,17 @@ class WeatherViewModel(
         )
     )
     val uiState: StateFlow<WeatherUiState> = mutableState.asStateFlow()
+    private val _detectedLocations = MutableSharedFlow<WeatherLocation>()
+    val detectedLocations: SharedFlow<WeatherLocation> = _detectedLocations.asSharedFlow()
     private var refreshJob: Job? = null
+    private var locationJob: Job? = null
 
     init {
         refresh()
     }
 
     fun refresh() {
-        if (refreshJob?.isActive == true) return
+        refreshJob?.cancel()
         refreshJob = viewModelScope.launch {
             mutableState.update { it.copy(isLoading = true, errorMessage = null) }
             try {
@@ -76,25 +88,68 @@ class WeatherViewModel(
         }
     }
 
+    fun detectLocation() {
+        if (mutableState.value.isDetectingLocation) return
+        locationJob?.cancel()
+        locationJob = viewModelScope.launch {
+            mutableState.update { it.copy(isDetectingLocation = true, locationError = null) }
+            try {
+                val location = locationDetector.detect()
+                storeLocation(location)
+                refresh()
+                _detectedLocations.tryEmit(location)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                mutableState.update {
+                    it.copy(
+                        isDetectingLocation = false,
+                        locationError = error.message
+                            ?: "Standort konnte nicht ermittelt werden. Bitte versuche es erneut."
+                    )
+                }
+            }
+        }
+    }
+
+    fun onLocationPermissionDenied() {
+        locationJob?.cancel()
+        mutableState.update {
+            it.copy(
+                isDetectingLocation = false,
+                locationError = "Standortberechtigung wurde nicht erteilt."
+            )
+        }
+    }
+
     fun updateLocation(name: String, latitude: Double, longitude: Double) {
         val cleanedName = name.trim()
         require(cleanedName.isNotEmpty()) { "Ortsname fehlt" }
         require(latitude in -90.0..90.0) { "Ungültiger Breitengrad" }
         require(longitude in -180.0..180.0) { "Ungültiger Längengrad" }
-        preferences.edit()
-            .putString(KEY_NAME, cleanedName)
-            .putFloat(KEY_LATITUDE, latitude.toFloat())
-            .putFloat(KEY_LONGITUDE, longitude.toFloat())
-            .apply()
-        mutableState.update {
-            it.copy(location = WeatherLocation(cleanedName, latitude, longitude))
-        }
+        locationJob?.cancel()
+        storeLocation(WeatherLocation(cleanedName, latitude, longitude))
         refresh()
     }
 
     fun setWindUnit(unit: WindUnit) {
         preferences.edit().putString(KEY_WIND_UNIT, unit.name).apply()
         mutableState.update { it.copy(windUnit = unit) }
+    }
+
+    private fun storeLocation(location: WeatherLocation) {
+        preferences.edit()
+            .putString(KEY_NAME, location.name)
+            .putFloat(KEY_LATITUDE, location.latitude.toFloat())
+            .putFloat(KEY_LONGITUDE, location.longitude.toFloat())
+            .apply()
+        mutableState.update {
+            it.copy(
+                location = location,
+                isDetectingLocation = false,
+                locationError = null
+            )
+        }
     }
 
     private fun readLocation(): WeatherLocation {
