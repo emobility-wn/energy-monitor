@@ -8,6 +8,8 @@ import de.emobilitywn.energymonitor.data.AndroidLocationDetector
 import de.emobilitywn.energymonitor.data.BrightSkyWeatherRepository
 import de.emobilitywn.energymonitor.data.HttpJsonClient
 import de.emobilitywn.energymonitor.data.LocationDetector
+import de.emobilitywn.energymonitor.data.LocationSearcher
+import de.emobilitywn.energymonitor.data.NominatimLocationSearcher
 import de.emobilitywn.energymonitor.data.WeatherHour
 import de.emobilitywn.energymonitor.data.WeatherLocation
 import de.emobilitywn.energymonitor.data.WeatherRepository
@@ -30,18 +32,21 @@ data class WeatherUiState(
     val isLoading: Boolean = true,
     val errorMessage: String? = null,
     val isDetectingLocation: Boolean = false,
+    val isGeocodingLocation: Boolean = false,
     val locationError: String? = null
 )
 
 class WeatherViewModel(
     application: Application,
     private val repository: WeatherRepository,
-    private val locationDetector: LocationDetector = AndroidLocationDetector(application)
+    private val locationDetector: LocationDetector = AndroidLocationDetector(application),
+    private val locationSearcher: LocationSearcher = NominatimLocationSearcher()
 ) : AndroidViewModel(application) {
     constructor(application: Application) : this(
         application,
         BrightSkyWeatherRepository(HttpJsonClient()),
-        AndroidLocationDetector(application)
+        AndroidLocationDetector(application),
+        NominatimLocationSearcher()
     )
 
     private val preferences = application.getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE)
@@ -55,8 +60,11 @@ class WeatherViewModel(
     val uiState: StateFlow<WeatherUiState> = mutableState.asStateFlow()
     private val _detectedLocations = MutableSharedFlow<WeatherLocation>()
     val detectedLocations: SharedFlow<WeatherLocation> = _detectedLocations.asSharedFlow()
+    private val _geocodedLocations = MutableSharedFlow<WeatherLocation>()
+    val geocodedLocations: SharedFlow<WeatherLocation> = _geocodedLocations.asSharedFlow()
     private var refreshJob: Job? = null
     private var locationJob: Job? = null
+    private var geocodingJob: Job? = null
 
     init {
         refresh()
@@ -89,10 +97,17 @@ class WeatherViewModel(
     }
 
     fun detectLocation() {
-        if (mutableState.value.isDetectingLocation) return
+        if (mutableState.value.isDetectingLocation || mutableState.value.isGeocodingLocation) return
         locationJob?.cancel()
+        geocodingJob?.cancel()
         locationJob = viewModelScope.launch {
-            mutableState.update { it.copy(isDetectingLocation = true, locationError = null) }
+            mutableState.update {
+                it.copy(
+                    isDetectingLocation = true,
+                    isGeocodingLocation = false,
+                    locationError = null
+                )
+            }
             try {
                 val location = locationDetector.detect()
                 storeLocation(location)
@@ -106,6 +121,43 @@ class WeatherViewModel(
                         isDetectingLocation = false,
                         locationError = error.message
                             ?: "Standort konnte nicht ermittelt werden. Bitte versuche es erneut."
+                    )
+                }
+            }
+        }
+    }
+
+    fun geocodeLocation(name: String) {
+        if (mutableState.value.isDetectingLocation || mutableState.value.isGeocodingLocation) return
+        val cleanedName = name.trim()
+        if (cleanedName.isEmpty()) {
+            mutableState.update { it.copy(locationError = "Bitte gib einen Ortsnamen ein.") }
+            return
+        }
+        locationJob?.cancel()
+        geocodingJob?.cancel()
+        geocodingJob = viewModelScope.launch {
+            mutableState.update {
+                it.copy(
+                    isDetectingLocation = false,
+                    isGeocodingLocation = true,
+                    locationError = null
+                )
+            }
+            try {
+                val location = locationSearcher.search(cleanedName)
+                mutableState.update {
+                    it.copy(isGeocodingLocation = false, locationError = null)
+                }
+                _geocodedLocations.tryEmit(location)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                mutableState.update {
+                    it.copy(
+                        isGeocodingLocation = false,
+                        locationError = error.message
+                            ?: "Ort konnte nicht gefunden werden. Bitte versuche es erneut."
                     )
                 }
             }
@@ -128,6 +180,7 @@ class WeatherViewModel(
         require(latitude in -90.0..90.0) { "Ungültiger Breitengrad" }
         require(longitude in -180.0..180.0) { "Ungültiger Längengrad" }
         locationJob?.cancel()
+        geocodingJob?.cancel()
         storeLocation(WeatherLocation(cleanedName, latitude, longitude))
         refresh()
     }
@@ -147,6 +200,7 @@ class WeatherViewModel(
             it.copy(
                 location = location,
                 isDetectingLocation = false,
+                isGeocodingLocation = false,
                 locationError = null
             )
         }

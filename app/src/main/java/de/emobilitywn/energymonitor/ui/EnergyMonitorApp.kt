@@ -138,6 +138,8 @@ fun EnergyMonitorApp(
                 onRefreshWeather = weatherViewModel::refresh,
                 onDetectLocation = onDetectLocation,
                 detectedLocations = weatherViewModel.detectedLocations,
+                onGeocodeLocation = weatherViewModel::geocodeLocation,
+                geocodedLocations = weatherViewModel.geocodedLocations,
                 modifier = Modifier.weight(1f)
             )
         }
@@ -237,6 +239,8 @@ private fun DashboardContent(
     onRefreshWeather: () -> Unit,
     onDetectLocation: () -> Unit,
     detectedLocations: Flow<WeatherLocation>,
+    onGeocodeLocation: (String) -> Unit,
+    geocodedLocations: Flow<WeatherLocation>,
     modifier: Modifier = Modifier
 ) {
     LazyColumn(
@@ -298,7 +302,9 @@ private fun DashboardContent(
                 onSaveLocation = onSaveWeatherLocation,
                 onRefresh = onRefreshWeather,
                 onDetectLocation = onDetectLocation,
-                detectedLocations = detectedLocations
+                detectedLocations = detectedLocations,
+                onGeocodeLocation = onGeocodeLocation,
+                geocodedLocations = geocodedLocations
             )
         }
         item {
@@ -802,7 +808,7 @@ private fun SourceCard(snapshot: EnergySnapshot) {
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
         Text(
-            text = "Ortsnamensauflösung: Android-Geocoder, sonst Nominatim. Daten © OpenStreetMap-Mitwirkende, ODbL 1.0. Die Koordinaten werden für Wetter- und gegebenenfalls Ortsnamensabfragen an die jeweiligen Dienste übertragen.",
+            text = "Ortssuche und Ortsnamensauflösung: Android-Geocoder, sonst Nominatim. Daten © OpenStreetMap-Mitwirkende, ODbL 1.0. Der eingegebene Ortsname bzw. die Koordinaten werden zur Abfrage an den jeweiligen Dienst übertragen.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )

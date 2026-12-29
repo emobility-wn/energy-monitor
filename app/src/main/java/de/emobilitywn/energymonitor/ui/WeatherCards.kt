@@ -14,6 +14,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -58,6 +60,8 @@ fun WeatherCard(
     onRefresh: () -> Unit,
     onDetectLocation: () -> Unit,
     detectedLocations: Flow<WeatherLocation>,
+    onGeocodeLocation: (String) -> Unit,
+    geocodedLocations: Flow<WeatherLocation>,
     modifier: Modifier = Modifier
 ) {
     var showLocationDialog by remember { mutableStateOf(false) }
@@ -113,6 +117,8 @@ fun WeatherCard(
             state = state,
             detectedLocations = detectedLocations,
             onDetectLocation = onDetectLocation,
+            geocodedLocations = geocodedLocations,
+            onGeocodeLocation = onGeocodeLocation,
             onLocationDetected = { showLocationDialog = false },
             onDismiss = { showLocationDialog = false },
             onSave = {
@@ -414,6 +420,8 @@ private fun WeatherLocationDialog(
     state: WeatherUiState,
     detectedLocations: Flow<WeatherLocation>,
     onDetectLocation: () -> Unit,
+    geocodedLocations: Flow<WeatherLocation>,
+    onGeocodeLocation: (String) -> Unit,
     onLocationDetected: () -> Unit,
     onDismiss: () -> Unit,
     onSave: (WeatherLocation) -> Unit
@@ -426,17 +434,44 @@ private fun WeatherLocationDialog(
     LaunchedEffect(detectedLocations) {
         detectedLocations.collect { onLocationDetected() }
     }
+    LaunchedEffect(geocodedLocations) {
+        geocodedLocations.collect { location ->
+            name = location.name
+            latitude = location.latitude.toString()
+            longitude = location.longitude.toString()
+            error = null
+        }
+    }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Wetterort ändern") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.verticalScroll(rememberScrollState())
+            ) {
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
                     label = { Text("Ortsname") },
                     singleLine = true
                 )
+                Button(
+                    onClick = {
+                        error = null
+                        onGeocodeLocation(name)
+                    },
+                    enabled = !state.isGeocodingLocation && !state.isDetectingLocation,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        if (state.isGeocodingLocation) {
+                            "Koordinaten werden ermittelt …"
+                        } else {
+                            "Koordinaten ermitteln"
+                        }
+                    )
+                }
                 OutlinedTextField(
                     value = latitude,
                     onValueChange = { latitude = it },
@@ -454,7 +489,7 @@ private fun WeatherLocationDialog(
                         error = null
                         onDetectLocation()
                     },
-                    enabled = !state.isDetectingLocation,
+                    enabled = !state.isDetectingLocation && !state.isGeocodingLocation,
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(
