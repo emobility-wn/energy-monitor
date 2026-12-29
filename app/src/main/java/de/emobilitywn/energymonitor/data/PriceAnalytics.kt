@@ -64,7 +64,6 @@ object PriceAnalytics {
     }
 
     fun selectPriceRange(
-        prices: List<PricePoint>,
         selection: PriceDaySelection,
         currentTimeEpochSeconds: Long,
         zone: ZoneId = ZoneId.of("Europe/Berlin")
@@ -73,11 +72,7 @@ object PriceAnalytics {
         val firstDate = when (selection) {
             PriceDaySelection.TODAY -> today
             PriceDaySelection.TOMORROW -> today.plusDays(1)
-            PriceDaySelection.TWO_DAYS -> if (hasCompleteDay(prices, today.plusDays(1), zone)) {
-                today
-            } else {
-                today.minusDays(1)
-            }
+            PriceDaySelection.TWO_DAYS -> today
         }
         val start = firstDate.atStartOfDay(zone).toInstant().epochSecond
         val divider = if (selection == PriceDaySelection.TWO_DAYS) {
@@ -94,6 +89,18 @@ object PriceAnalytics {
             endEpochSeconds = endDate.atStartOfDay(zone).toInstant().epochSecond,
             dividerEpochSeconds = divider
         )
+    }
+
+    fun hasCompleteTomorrow(
+        prices: List<PricePoint>,
+        currentTimeEpochSeconds: Long,
+        zone: ZoneId = ZoneId.of("Europe/Berlin")
+    ): Boolean {
+        val tomorrow = Instant.ofEpochSecond(currentTimeEpochSeconds)
+            .atZone(zone)
+            .toLocalDate()
+            .plusDays(1)
+        return hasCompleteDay(prices, tomorrow, zone)
     }
 
     fun hasCompleteDay(

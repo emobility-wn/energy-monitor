@@ -3,7 +3,9 @@ package de.emobilitywn.energymonitor.data
 import java.time.LocalDate
 import java.time.ZoneId
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PriceAnalyticsTest {
@@ -94,7 +96,7 @@ class PriceAnalyticsTest {
     }
 
     @Test
-    fun twoDaysUsesYesterdayAndTodayUntilTomorrowIsComplete() {
+    fun twoDaysUsesTodayAndTomorrowEvenWhenTomorrowIsIncomplete() {
         val zone = ZoneId.of("UTC")
         val today = LocalDate.of(2026, 12, 28)
         val prices = completeDay(today.minusDays(1), zone) +
@@ -102,27 +104,27 @@ class PriceAnalyticsTest {
             PricePoint(today.plusDays(1).atStartOfDay(zone).toInstant().epochSecond, 1.0)
         val now = today.atTime(12, 0).atZone(zone).toInstant().epochSecond
 
+        assertFalse(PriceAnalytics.hasCompleteTomorrow(prices, now, zone))
         val range = PriceAnalytics.selectPriceRange(
-            prices = prices,
             selection = PriceDaySelection.TWO_DAYS,
             currentTimeEpochSeconds = now,
             zone = zone
         )
 
-        assertEquals(today.minusDays(1).atStartOfDay(zone).toInstant().epochSecond, range.startEpochSeconds)
-        assertEquals(today.plusDays(1).atStartOfDay(zone).toInstant().epochSecond, range.endEpochSeconds)
-        assertEquals(today.atStartOfDay(zone).toInstant().epochSecond, range.dividerEpochSeconds)
+        assertEquals(today.atStartOfDay(zone).toInstant().epochSecond, range.startEpochSeconds)
+        assertEquals(today.plusDays(2).atStartOfDay(zone).toInstant().epochSecond, range.endEpochSeconds)
+        assertEquals(today.plusDays(1).atStartOfDay(zone).toInstant().epochSecond, range.dividerEpochSeconds)
     }
 
     @Test
-    fun twoDaysSwitchesToTodayAndTomorrowWhenTomorrowIsComplete() {
+    fun twoDaysUsesTodayAndTomorrowWhenTomorrowIsComplete() {
         val zone = ZoneId.of("UTC")
         val today = LocalDate.of(2026, 12, 28)
         val prices = completeDay(today, zone) + completeDay(today.plusDays(1), zone)
         val now = today.atTime(12, 0).atZone(zone).toInstant().epochSecond
 
+        assertTrue(PriceAnalytics.hasCompleteTomorrow(prices, now, zone))
         val range = PriceAnalytics.selectPriceRange(
-            prices = prices,
             selection = PriceDaySelection.TWO_DAYS,
             currentTimeEpochSeconds = now,
             zone = zone

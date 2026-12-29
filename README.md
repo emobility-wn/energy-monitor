@@ -10,7 +10,7 @@ Native Android-App für den deutschen Stromnetz- und Börsenpreis-Monitor. Die O
 - 24-Stunden-Verlauf für Verbrauch, Wind und Solar mit aktuellen Legendenwerten
 - Wetterlage mit 24-Stunden-Vorhersage für Waiblingen, manuell eingegebene Koordinaten, per Ortssuche ermittelte Zielorte oder den aktuell ermittelten Standort, Wind in kn/km/h, Sonnenschein, Wettersymbolen und Temperaturen
 - Day-Ahead-Preise als Step-Area-Chart mit Heute-/Morgen-/2-Tage-Auswahl und dynamischer Y-Achse
-- Automatischer 2-Tage-Wechsel von Gestern/Heute zu Heute/Morgen nach Veröffentlichung des Folgetags
+- Tagesauswahl für Heute und Morgen; die 2-Tage-Ansicht erscheint nur mit vollständigen Daten für Morgen
 - Umschaltung zwischen 15-Minuten-Werten und Stundenmitteln, Current-price-Kreis und aktueller Preislinie
 - Negative Preise und eine separate Karte für das günstigste 3-Stunden-Fenster
 - Helles und dunkles Farbschema

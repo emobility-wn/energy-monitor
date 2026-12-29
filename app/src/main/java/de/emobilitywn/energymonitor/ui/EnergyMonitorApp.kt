@@ -339,6 +339,16 @@ private fun PriceCard(
         }
     }
 
+    val tomorrowAvailable = PriceAnalytics.hasCompleteTomorrow(
+        prices = prices,
+        currentTimeEpochSeconds = currentTimeEpochSeconds
+    )
+    LaunchedEffect(tomorrowAvailable, selectedDay) {
+        if (!tomorrowAvailable && selectedDay == PriceDaySelection.TWO_DAYS) {
+            selectedDay = PriceDaySelection.TODAY
+        }
+    }
+
     val intervalSeconds = if (hourly) 3_600L else 900L
     val resolutionPrices = if (hourly) {
         PriceAnalytics.aggregateByHour(prices)
@@ -346,7 +356,6 @@ private fun PriceCard(
         prices
     }
     val range = PriceAnalytics.selectPriceRange(
-        prices = prices,
         selection = selectedDay,
         currentTimeEpochSeconds = currentTimeEpochSeconds
     )
@@ -359,11 +368,6 @@ private fun PriceCard(
     } else {
         visibleRawPrices
     }
-    val average = PriceAnalytics.averageBetween(
-        prices = prices,
-        startEpochSeconds = range.startEpochSeconds,
-        endEpochSeconds = range.endEpochSeconds
-    )
     val scale = PriceAnalytics.calculatePriceAxisScale(visibleRawPrices)
         ?: PriceAnalytics.calculatePriceAxisScale(prices)
     val currentIndex = PriceAnalytics.findCurrentPriceIndex(
@@ -399,36 +403,44 @@ private fun PriceCard(
             )
         }
         if (scale != null) {
-            CurrentPriceGauge(
-                priceCtKwh = gaugePrice,
-                startEpochSeconds = gaugeStart,
-                endEpochSeconds = gaugeEnd,
-                scale = scale
-            )
+            Box(
+                modifier = Modifier.fillMaxWidth(),
+                contentAlignment = Alignment.Center
+            ) {
+                CurrentPriceGauge(
+                    priceCtKwh = gaugePrice,
+                    startEpochSeconds = gaugeStart,
+                    endEpochSeconds = gaugeEnd,
+                    scale = scale
+                )
+            }
         }
         Text(
-            text = "Durchschnittspreis: ${formatDecimal(average, 0)} Cent",
+            text = if (gaugePrice == null) {
+                "Spotpreis: – Cent"
+            } else {
+                "Spotpreis: ${formatDecimal(gaugePrice, 0)} Cent"
+            },
             modifier = Modifier.fillMaxWidth(),
             style = MaterialTheme.typography.titleLarge,
             textAlign = TextAlign.Center
         )
-        Text(
-            text = "Spotpreis",
-            modifier = Modifier.fillMaxWidth(),
-            style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center
-        )
-        if (displayedPrices.isEmpty() || scale == null) {
-            EmptyText("Keine Preisdaten für diesen Zeitraum verfügbar.")
-        } else {
-            PriceStepChart(
-                prices = displayedPrices,
-                range = range,
-                scale = scale,
-                currentTimeEpochSeconds = currentTimeEpochSeconds,
-                intervalSeconds = intervalSeconds
-            )
+        when {
+            selectedDay == PriceDaySelection.TOMORROW && !tomorrowAvailable -> {
+                TomorrowPriceUnavailableMessage()
+            }
+            displayedPrices.isEmpty() || scale == null -> {
+                EmptyText("Keine Preisdaten für diesen Zeitraum verfügbar.")
+            }
+            else -> {
+                PriceStepChart(
+                    prices = displayedPrices,
+                    range = range,
+                    scale = scale,
+                    currentTimeEpochSeconds = currentTimeEpochSeconds,
+                    intervalSeconds = intervalSeconds
+                )
+            }
         }
         Row(
             modifier = Modifier
@@ -436,23 +448,49 @@ private fun PriceCard(
                 .padding(top = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            PriceDaySelection.entries.forEach { selection ->
-                FilterChip(
-                    selected = selection == selectedDay,
-                    onClick = { selectedDay = selection },
-                    modifier = Modifier.weight(1f),
-                    label = {
-                        Text(
-                            when (selection) {
-                                PriceDaySelection.TODAY -> "Heute"
-                                PriceDaySelection.TOMORROW -> "Morgen"
-                                PriceDaySelection.TWO_DAYS -> "2 Tage"
-                            }
-                        )
-                    }
-                )
-            }
+            PriceDaySelection.entries
+                .filter { selection ->
+                    selection != PriceDaySelection.TWO_DAYS || tomorrowAvailable
+                }
+                .forEach { selection ->
+                    FilterChip(
+                        selected = selection == selectedDay,
+                        onClick = { selectedDay = selection },
+                        modifier = Modifier.weight(1f),
+                        label = {
+                            Text(
+                                when (selection) {
+                                    PriceDaySelection.TODAY -> "Heute"
+                                    PriceDaySelection.TOMORROW -> "Morgen"
+                                    PriceDaySelection.TWO_DAYS -> "2 Tage"
+                                }
+                            )
+                        }
+                    )
+                }
         }
+    }
+}
+
+@Composable
+private fun TomorrowPriceUnavailableMessage() {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Text(
+            text = "⚡😊",
+            fontSize = 40.sp,
+            textAlign = TextAlign.Center
+        )
+        Text(
+            text = "Die Daten für Morgen sind zwischen 13 und 15 Uhr verfügbar.",
+            style = MaterialTheme.typography.bodyLarge,
+            textAlign = TextAlign.Center
+        )
     }
 }
 
