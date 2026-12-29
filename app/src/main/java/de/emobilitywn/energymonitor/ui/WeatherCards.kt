@@ -4,7 +4,6 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -285,47 +284,7 @@ private fun WeatherBars(
                 }
             }
         }
-        WeatherTimeAxis()
-    }
-}
-
-@Composable
-private fun WeatherTimeAxis() {
-    Column(modifier = Modifier.fillMaxWidth()) {
-        Row(modifier = Modifier.fillMaxWidth()) {
-            Spacer(modifier = Modifier.width(64.dp))
-            BoxWithConstraints(
-                modifier = Modifier
-                    .weight(1f)
-                    .height(20.dp)
-            ) {
-                val labelWidth = 48.dp
-                weatherTimeLabels.forEach { label ->
-                    val x = (maxWidth * label.fraction - labelWidth / 2)
-                        .coerceIn(0.dp, maxWidth - labelWidth)
-                    Text(
-                        text = label.text,
-                        modifier = Modifier
-                            .offset(x = x)
-                            .width(labelWidth),
-                        style = MaterialTheme.typography.labelSmall,
-                        fontSize = 9.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center
-                    )
-                }
-            }
-        }
-        Row(modifier = Modifier.fillMaxWidth()) {
-            Spacer(modifier = Modifier.width(64.dp))
-            Text(
-                text = "Uhrzeit",
-                modifier = Modifier.weight(1f),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center
-            )
-        }
+        DynamicChartTimeAxis(axisWidth = 64.dp)
     }
 }
 

@@ -9,29 +9,33 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import de.emobilitywn.energymonitor.data.FrequencyPoint
 import de.emobilitywn.energymonitor.data.MixSource
+import de.emobilitywn.energymonitor.data.PowerAnalytics
+import de.emobilitywn.energymonitor.data.PowerAxisScale
 import de.emobilitywn.energymonitor.data.PowerHistoryPoint
-import de.emobilitywn.energymonitor.data.PricePoint
-import de.emobilitywn.energymonitor.data.PriceWindow
-import kotlin.math.abs
-import kotlin.math.max
+
+private val PowerChartHeight = 220.dp
+private val PowerAxisWidth = 48.dp
+private val PowerChartPadding = 8.dp
 
 @Composable
 fun FrequencyGauge(
@@ -147,49 +151,54 @@ fun PowerHistoryChart(
     modifier: Modifier = Modifier
 ) {
     val gridColor = MaterialTheme.colorScheme.outlineVariant
+    val scale = PowerAnalytics.calculateAxisScale(points) ?: return
     Column(modifier = modifier) {
-        Canvas(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(220.dp)
-                .semantics {
-                    contentDescription = "24-Stunden-Verlauf von Verbrauch, Windenergie und Solarenergie in Gigawatt"
+        Text(
+            text = "GW",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Row(modifier = Modifier.fillMaxWidth()) {
+            PowerYAxis(scale)
+            Canvas(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(PowerChartHeight)
+                    .semantics {
+                        contentDescription = "24-Stunden-Verlauf von Verbrauch, Windenergie und Solarenergie in Gigawatt, Skala von 0 bis ${formatDecimal(scale.maximum, 1)} Gigawatt"
+                    }
+            ) {
+                if (points.size < 2) return@Canvas
+                fun y(value: Double): Float {
+                    val fraction = ((scale.maximum - value) / scale.maximum).toFloat()
+                    return PowerChartPadding.toPx() + fraction *
+                        (size.height - 2 * PowerChartPadding.toPx())
                 }
-        ) {
-            if (points.size < 2) return@Canvas
-            val maximum = maxOf(
-                points.maxOf { it.loadGw },
-                points.maxOf { it.windGw },
-                points.maxOf { it.solarGw }
-            ).toFloat().coerceAtLeast(1f) * 1.05f
-            val verticalPadding = 8.dp.toPx()
-            fun y(value: Double): Float = verticalPadding +
-                (maximum - value.toFloat()) / maximum * (size.height - 2 * verticalPadding)
 
-            repeat(4) { index ->
-                val yPosition = verticalPadding +
-                    index / 3f * (size.height - 2 * verticalPadding)
-                drawLine(
-                    color = gridColor,
-                    start = Offset(0f, yPosition),
-                    end = Offset(size.width, yPosition),
-                    strokeWidth = 1.dp.toPx()
-                )
-            }
-
-            fun drawSeries(values: List<Double>, color: Color) {
-                val path = Path()
-                values.forEachIndexed { index, value ->
-                    val x = index / (values.size - 1).toFloat() * size.width
-                    if (index == 0) path.moveTo(x, y(value)) else path.lineTo(x, y(value))
+                scale.ticks.forEach { tick ->
+                    drawLine(
+                        color = gridColor,
+                        start = Offset(0f, y(tick)),
+                        end = Offset(size.width, y(tick)),
+                        strokeWidth = 1.dp.toPx()
+                    )
                 }
-                drawPath(path, color, style = Stroke(width = 2.dp.toPx()))
-            }
 
-            drawSeries(points.map { it.loadGw }, EnergySourceColors.load)
-            drawSeries(points.map { it.windGw }, EnergySourceColors.wind)
-            drawSeries(points.map { it.solarGw }, EnergySourceColors.solar)
+                fun drawSeries(values: List<Double>, color: Color) {
+                    val path = Path()
+                    values.forEachIndexed { index, value ->
+                        val x = index / (values.size - 1).toFloat() * size.width
+                        if (index == 0) path.moveTo(x, y(value)) else path.lineTo(x, y(value))
+                    }
+                    drawPath(path, color, style = Stroke(width = 2.dp.toPx()))
+                }
+
+                drawSeries(points.map { it.loadGw }, EnergySourceColors.load)
+                drawSeries(points.map { it.windGw }, EnergySourceColors.wind)
+                drawSeries(points.map { it.solarGw }, EnergySourceColors.solar)
+            }
         }
+        DynamicChartTimeAxis(axisWidth = PowerAxisWidth)
         val latest = points.lastOrNull()
         Row(
             modifier = Modifier
@@ -220,6 +229,30 @@ fun PowerHistoryChart(
             Text(
                 "Max. ${formatDecimal(points.maxOfOrNull { maxOf(it.loadGw, it.windGw, it.solarGw) }, 1)} GW",
                 style = MaterialTheme.typography.labelSmall
+            )
+        }
+    }
+}
+
+@Composable
+private fun PowerYAxis(scale: PowerAxisScale) {
+    Box(
+        modifier = Modifier
+            .width(PowerAxisWidth)
+            .height(PowerChartHeight)
+    ) {
+        scale.ticks.forEach { tick ->
+            val fraction = ((scale.maximum - tick) / scale.maximum).toFloat()
+            val y = PowerChartPadding +
+                (PowerChartHeight - PowerChartPadding * 2) * fraction - 8.dp
+            Text(
+                text = formatDecimal(tick, if (scale.step < 1.0) 1 else 0),
+                modifier = Modifier
+                    .offset(y = y.coerceIn(0.dp, PowerChartHeight - 16.dp))
+                    .width(PowerAxisWidth - 4.dp),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Right
             )
         }
     }

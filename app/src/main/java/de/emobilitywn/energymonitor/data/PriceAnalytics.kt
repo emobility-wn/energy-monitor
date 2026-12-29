@@ -6,8 +6,6 @@ import java.time.ZoneId
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.floor
-import kotlin.math.log10
-import kotlin.math.pow
 
 object PriceAnalytics {
     fun findBestThreeHourWindow(
@@ -139,7 +137,7 @@ object PriceAnalytics {
 
         val minimumValue = minOf(0.0, rawMinimum)
         val maximumValue = maxOf(0.0, rawMaximum)
-        val step = niceStep((maximumValue - minimumValue) / 4.0)
+        val step = niceAxisStep((maximumValue - minimumValue) / 4.0)
         val minimum = floor(minimumValue / step) * step
         val maximum = ceil(maximumValue / step) * step
         val intervals = ((maximum - minimum) / step).toInt()
@@ -181,18 +179,5 @@ object PriceAnalytics {
             .map { (first, second) -> second - first }
             .filter { it > 0 }
             .minOrNull() ?: 900L
-    }
-
-    private fun niceStep(rawStep: Double): Double {
-        val magnitude = 10.0.pow(floor(log10(rawStep)))
-        val fraction = rawStep / magnitude
-        val niceFraction = when {
-            fraction <= 1.0 -> 1.0
-            fraction <= 2.0 -> 2.0
-            fraction <= 3.0 -> 3.0
-            fraction <= 5.0 -> 5.0
-            else -> 10.0
-        }
-        return niceFraction * magnitude
     }
 }

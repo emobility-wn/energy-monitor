@@ -45,6 +45,12 @@ data class PowerHistoryPoint(
     val solarGw: Double
 )
 
+data class PowerAxisScale(
+    val maximum: Double,
+    val step: Double,
+    val ticks: List<Double>
+)
+
 data class PricePoint(
     val timestampEpochSeconds: Long,
     val ctKwh: Double

@@ -24,15 +24,3 @@ internal data class WeatherScale(
         }
     }
 }
-
-internal data class WeatherTimeLabel(
-    val text: String,
-    val fraction: Float
-)
-
-internal val weatherTimeLabels = listOf(
-    WeatherTimeLabel("0", 0f),
-    WeatherTimeLabel("06:00", 0.25f),
-    WeatherTimeLabel("12:00", 0.5f),
-    WeatherTimeLabel("18:00", 0.75f)
-)
