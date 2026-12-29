@@ -359,6 +359,15 @@ private fun PriceCard(
         selection = selectedDay,
         currentTimeEpochSeconds = currentTimeEpochSeconds
     )
+    val currentDayRange = PriceAnalytics.selectPriceRange(
+        selection = PriceDaySelection.TODAY,
+        currentTimeEpochSeconds = currentTimeEpochSeconds
+    )
+    val currentDayAverage = PriceAnalytics.averageBetween(
+        prices = prices,
+        startEpochSeconds = currentDayRange.startEpochSeconds,
+        endEpochSeconds = currentDayRange.endEpochSeconds
+    )
     val visibleRawPrices = prices.filter {
         it.timestampEpochSeconds >= range.startEpochSeconds &&
             it.timestampEpochSeconds < range.endEpochSeconds
@@ -416,10 +425,10 @@ private fun PriceCard(
             }
         }
         Text(
-            text = if (gaugePrice == null) {
-                "Spotpreis: – Cent"
+            text = if (currentDayAverage == null) {
+                "Durchschnitt: – Cent"
             } else {
-                "Spotpreis: ${formatDecimal(gaugePrice, 0)} Cent"
+                "Durchschnitt: ${formatDecimal(currentDayAverage, 0)} Cent"
             },
             modifier = Modifier.fillMaxWidth(),
             style = MaterialTheme.typography.titleLarge,
