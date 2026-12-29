@@ -4,7 +4,6 @@ import android.Manifest
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.pm.PackageManager
-import android.location.Geocoder
 import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
@@ -12,7 +11,6 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import androidx.core.content.ContextCompat
-import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
@@ -21,13 +19,19 @@ interface LocationDetector {
     suspend fun detect(): WeatherLocation
 }
 
-class AndroidLocationDetector(context: Context) : LocationDetector {
+class AndroidLocationDetector(
+    context: Context,
+    private val nameResolver: LocationNameResolver = AndroidLocationNameResolver(context)
+) : LocationDetector {
     private val appContext = context.applicationContext
     private val locationManager = appContext.getSystemService(Context.LOCATION_SERVICE) as? LocationManager
 
     override suspend fun detect(): WeatherLocation {
         val location = requestLocation()
-        return withContext(Dispatchers.IO) { resolveLocationName(location) }
+        val name = withContext(Dispatchers.IO) {
+            nameResolver.resolve(location.latitude, location.longitude)
+        } ?: FALLBACK_LOCATION_NAME
+        return WeatherLocation(name, location.latitude, location.longitude)
     }
 
     @SuppressLint("MissingPermission")
@@ -122,31 +126,6 @@ class AndroidLocationDetector(context: Context) : LocationDetector {
         runCatching { manager.removeUpdates(listener) }
     }
 
-    @Suppress("DEPRECATION")
-    private fun resolveLocationName(location: Location): WeatherLocation {
-        val latitude = location.latitude
-        val longitude = location.longitude
-        if (!Geocoder.isPresent()) {
-            return WeatherLocation(FALLBACK_LOCATION_NAME, latitude, longitude)
-        }
-        return try {
-            val address = Geocoder(appContext, Locale.GERMAN)
-                .getFromLocation(latitude, longitude, 1)
-                ?.firstOrNull()
-            WeatherLocation(
-                name = locationName(
-                    locality = address?.locality,
-                    subAdminArea = address?.subAdminArea,
-                    adminArea = address?.adminArea,
-                    featureName = address?.featureName
-                ),
-                latitude = latitude,
-                longitude = longitude
-            )
-        } catch (_: Exception) {
-            WeatherLocation(FALLBACK_LOCATION_NAME, latitude, longitude)
-        }
-    }
 }
 
 internal fun locationName(
@@ -154,10 +133,17 @@ internal fun locationName(
     subAdminArea: String?,
     adminArea: String?,
     featureName: String?
-): String = listOfNotNull(locality, subAdminArea, adminArea, featureName)
+): String = locationNameOrNull(locality, subAdminArea, adminArea, featureName)
+    ?: FALLBACK_LOCATION_NAME
+
+internal fun locationNameOrNull(
+    locality: String?,
+    subAdminArea: String?,
+    adminArea: String?,
+    featureName: String?
+): String? = listOfNotNull(locality, subAdminArea, adminArea, featureName)
     .map { it.trim() }
     .firstOrNull { it.isNotEmpty() }
-    ?: FALLBACK_LOCATION_NAME
 
 private const val FALLBACK_LOCATION_NAME = "Aktueller Standort"
 private const val LOCATION_TIMEOUT_MS = 20_000L

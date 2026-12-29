@@ -797,7 +797,12 @@ private fun SourceCard(snapshot: EnergySnapshot) {
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
         Text(
-            text = "Wettervorhersage: Datenbasis Deutscher Wetterdienst (DWD) über Bright Sky; DWD-Nutzungsbedingungen. Wetterort manuell gespeichert, keine GPS-Abfrage.",
+            text = "Wettervorhersage: Datenbasis Deutscher Wetterdienst (DWD) über Bright Sky; DWD-Nutzungsbedingungen. Wetterort und Koordinaten werden lokal gespeichert.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Text(
+            text = "Ortsnamensauflösung: Android-Geocoder, sonst Nominatim. Daten © OpenStreetMap-Mitwirkende, ODbL 1.0. Die Koordinaten werden für Wetter- und gegebenenfalls Ortsnamensabfragen an die jeweiligen Dienste übertragen.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -820,7 +825,7 @@ private fun SourceCard(snapshot: EnergySnapshot) {
             }
         }
         Text(
-            text = "Aktualisierung alle 60 Sekunden im Vordergrund · zuletzt ${formatTimestamp(snapshot.updatedAtEpochSeconds)} · keine GPS-Standortfreigabe, keine Analyse-Dienste",
+            text = "Aktualisierung alle 60 Sekunden im Vordergrund · zuletzt ${formatTimestamp(snapshot.updatedAtEpochSeconds)} · Standort nur auf ausdrücklichen Wunsch · keine Analyse-Dienste",
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
