@@ -762,10 +762,22 @@ private fun BestWindowCard(
 
 @Composable
 private fun WallboxOptimusCard(prices: List<PricePoint>) {
-    val windows = remember(prices) {
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var currentTimeEpochSeconds by remember {
+        mutableLongStateOf(System.currentTimeMillis() / 1_000L)
+    }
+    LaunchedEffect(lifecycleOwner) {
+        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                currentTimeEpochSeconds = System.currentTimeMillis() / 1_000L
+                delay(60_000)
+            }
+        }
+    }
+    val windows = remember(prices, currentTimeEpochSeconds) {
         PriceAnalytics.findBestSixHourWindows(
             prices = prices,
-            currentTimeEpochSeconds = System.currentTimeMillis() / 1_000L
+            currentTimeEpochSeconds = currentTimeEpochSeconds
         )
     }
     val barColors = listOf(
@@ -780,7 +792,7 @@ private fun WallboxOptimusCard(prices: List<PricePoint>) {
 
     SectionCard(
         title = "Wallbox Optimus",
-        subtitle = "Vier günstigste Ladefenster · je 6 Stunden"
+        subtitle = "Vier günstigste Ladefenster · je 6 Stunden · H: heute / M: morgen"
     ) {
         if (windows.isEmpty()) {
             EmptyText("Noch keine vollständigen 6-h-Fenster verfügbar.")
@@ -819,7 +831,9 @@ private fun WallboxOptimusCard(prices: List<PricePoint>) {
                             }
                         }
                         Text(
-                            text = formatHour(window.startEpochSeconds),
+                            text = window.dayLabel?.let {
+                                "$it ${formatHour(window.startEpochSeconds)}"
+                            } ?: formatHour(window.startEpochSeconds),
                             style = MaterialTheme.typography.labelSmall,
                             textAlign = TextAlign.Center
                         )
