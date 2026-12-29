@@ -1,8 +1,12 @@
 package de.emobilitywn.energymonitor.ui
 
+import de.emobilitywn.energymonitor.data.niceAxisStep
+
 internal data class WeatherScale(
     val minimum: Double,
-    val maximum: Double
+    val maximum: Double,
+    val step: Double = maximum - minimum,
+    val ticks: List<Double> = emptyList()
 ) {
     fun fraction(value: Double): Float {
         val range = maximum - minimum
@@ -11,6 +15,23 @@ internal data class WeatherScale(
     }
 
     companion object {
+        fun dynamic(values: List<Double>, minimumMaximum: Double): WeatherScale {
+            val minimum = minimumMaximum.coerceAtLeast(0.1)
+            val rawMaximum = values.maxOrNull()?.coerceAtLeast(0.0) ?: 0.0
+            val maximum = if (rawMaximum <= minimum) {
+                minimum
+            } else {
+                maxOf(minimum, niceAxisStep(rawMaximum / 3.0) * 3.0)
+            }
+            val step = maximum / 3.0
+            return WeatherScale(
+                minimum = 0.0,
+                maximum = maximum,
+                step = step,
+                ticks = (0..3).map { index -> index * step }
+            )
+        }
+
         fun of(minimum: Double, maximum: Double): WeatherScale {
             val safeMinimum = minimum.coerceAtLeast(0.0)
             if (maximum > safeMinimum) {

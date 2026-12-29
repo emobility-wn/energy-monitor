@@ -165,6 +165,8 @@ private fun WindChart(
 @Composable
 private fun SunChart(hours: List<WeatherHour>) {
     val values = hours.map { it.sunshineMinutes }
+    val scale = WeatherScale.dynamic(values, minimumMaximum = 10.0)
+    val ticks = scale.ticks.map { WeatherTick(it) }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(
             text = "Sonne · Sonnenschein in min/h",
@@ -174,15 +176,13 @@ private fun SunChart(hours: List<WeatherHour>) {
         WeatherBars(
             hours = hours,
             values = values,
-            scale = WeatherScale.of(0.0, 60.0),
-            ticks = listOf(
-                WeatherTick(30.0),
-                WeatherTick(60.0)
-            ),
+            scale = scale,
+            ticks = ticks,
             unit = "min",
             barColor = Color(0xFFF2B90C),
             showIcons = true,
-            showTemperature = true
+            showTemperature = true,
+            unitAboveMaximum = true
         )
     }
 }
@@ -197,7 +197,8 @@ private fun WeatherBars(
     barColor: Color,
     modifier: Modifier = Modifier,
     showIcons: Boolean = false,
-    showTemperature: Boolean = false
+    showTemperature: Boolean = false,
+    unitAboveMaximum: Boolean = false
 ) {
     Column(modifier = modifier) {
         if (showIcons) {
@@ -221,8 +222,18 @@ private fun WeatherBars(
                 }
             }
         }
+        if (unitAboveMaximum) {
+            Text(
+                text = unit,
+                modifier = Modifier.width(64.dp),
+                style = MaterialTheme.typography.labelSmall,
+                fontSize = 9.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Right
+            )
+        }
         Row(modifier = Modifier.fillMaxWidth()) {
-            WeatherYAxis(ticks, scale, unit)
+            WeatherYAxis(ticks, scale, unit, unitAboveMaximum)
             Box(
                 modifier = Modifier
                     .weight(1f)
@@ -292,7 +303,8 @@ private fun WeatherBars(
 private fun WeatherYAxis(
     ticks: List<WeatherTick>,
     scale: WeatherScale,
-    unit: String
+    unit: String,
+    unitAboveMaximum: Boolean = false
 ) {
     Box(
         modifier = Modifier
@@ -303,7 +315,11 @@ private fun WeatherYAxis(
             val fraction = scale.fraction(tick.value)
             val y = WeatherChartHeight * (1f - fraction) - 8.dp
             Text(
-                text = "${tick.prefix}${formatDecimal(tick.value, 1)} $unit",
+                text = if (unitAboveMaximum) {
+                    formatDecimal(tick.value, if (scale.step % 1.0 == 0.0) 0 else 1)
+                } else {
+                    "${tick.prefix}${formatDecimal(tick.value, 1)} $unit"
+                },
                 modifier = Modifier
                     .offset(y = y.coerceIn(0.dp, WeatherChartHeight - 14.dp))
                     .width(62.dp),
