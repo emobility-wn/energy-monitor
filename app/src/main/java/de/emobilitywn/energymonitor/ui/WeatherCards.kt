@@ -165,7 +165,7 @@ private fun WindChart(
 @Composable
 private fun SunChart(hours: List<WeatherHour>) {
     val values = hours.map { it.sunshineMinutes }
-    val scale = WeatherScale.dynamic(values, minimumMaximum = 10.0)
+    val scale = WeatherScale.dynamic(values, minimumMaximum = 9.0)
     val ticks = scale.ticks.map { WeatherTick(it) }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(
@@ -316,7 +316,7 @@ private fun WeatherYAxis(
             val y = WeatherChartHeight * (1f - fraction) - 8.dp
             Text(
                 text = if (unitAboveMaximum) {
-                    formatDecimal(tick.value, if (scale.step % 1.0 == 0.0) 0 else 1)
+                    formatDecimal(tick.value, 0)
                 } else {
                     "${tick.prefix}${formatDecimal(tick.value, 1)} $unit"
                 },

@@ -16,10 +16,11 @@ class WeatherAxisTest {
 
     @Test
     fun sunScaleRemainsZeroBasedAndIncludesHighValues() {
-        val scale = WeatherScale.dynamic(listOf(0.0, 30.0, 60.0), minimumMaximum = 10.0)
+        val scale = WeatherScale.dynamic(listOf(0.0, 30.0, 60.0), minimumMaximum = 9.0)
 
         assertEquals(0.0, scale.minimum, 0.0001)
         assertEquals(60.0, scale.maximum, 0.0001)
+        assertEquals(20.0, scale.step, 0.0001)
         assertEquals(listOf(0.0, 20.0, 40.0, 60.0), scale.ticks)
         assertEquals(0f, scale.fraction(0.0), 0.0001f)
         assertEquals(0.5f, scale.fraction(30.0), 0.0001f)
@@ -27,16 +28,27 @@ class WeatherAxisTest {
     }
 
     @Test
-    fun sunScaleUsesTenMinuteMaximumForLowOrMissingValues() {
-        val lowScale = WeatherScale.dynamic(listOf(0.0, 2.0, 5.0), minimumMaximum = 10.0)
-        val emptyScale = WeatherScale.dynamic(emptyList(), minimumMaximum = 10.0)
+    fun sunScaleUsesNineMinuteMaximumForLowOrMissingValues() {
+        val lowScale = WeatherScale.dynamic(listOf(0.0, 2.0, 5.0), minimumMaximum = 9.0)
+        val emptyScale = WeatherScale.dynamic(emptyList(), minimumMaximum = 9.0)
 
-        assertEquals(10.0, lowScale.maximum, 0.0001)
-        assertEquals(10.0, emptyScale.maximum, 0.0001)
-        assertEquals(4, lowScale.ticks.size)
-        assertEquals(0.0, lowScale.ticks.first(), 0.0001)
-        assertEquals(10.0, lowScale.ticks.last(), 0.0001)
-        assertEquals(0.5f, lowScale.fraction(5.0), 0.0001f)
+        assertEquals(9.0, lowScale.maximum, 0.0001)
+        assertEquals(9.0, emptyScale.maximum, 0.0001)
+        assertEquals(3.0, lowScale.step, 0.0001)
+        assertEquals(listOf(0.0, 3.0, 6.0, 9.0), lowScale.ticks)
+        assertEquals(listOf(0.0, 3.0, 6.0, 9.0), emptyScale.ticks)
+        assertEquals(0.5f, lowScale.fraction(4.5), 0.0001f)
+    }
+
+    @Test
+    fun sunScaleRoundsMaximumUpToMultipleOfThree() {
+        val scale = WeatherScale.dynamic(listOf(0.0, 17.0, 32.0), minimumMaximum = 9.0)
+
+        assertEquals(33.0, scale.maximum, 0.0001)
+        assertEquals(11.0, scale.step, 0.0001)
+        assertEquals(listOf(0.0, 11.0, 22.0, 33.0), scale.ticks)
+        assertTrue(scale.ticks.all { it % 1.0 == 0.0 })
+        assertEquals(1f, scale.fraction(33.0), 0.0001f)
     }
 
     @Test
