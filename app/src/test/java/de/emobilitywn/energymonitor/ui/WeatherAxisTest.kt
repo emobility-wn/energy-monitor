@@ -32,12 +32,13 @@ class WeatherAxisTest {
     }
 
     @Test
-    fun horizontalAxisUsesFourLabelsWithout24Hours() {
+    fun horizontalAxisUsesThreeLabelsWithoutZeroAnd24Hours() {
         assertEquals(
-            listOf("0", "06:00", "12:00", "18:00"),
+            listOf("06:00", "12:00", "18:00"),
             dynamicChartTimeLabels.map { it.text }
         )
-        assertEquals(listOf(0f, 0.25f, 0.5f, 0.75f), dynamicChartTimeLabels.map { it.fraction })
+        assertEquals(listOf(0.25f, 0.5f, 0.75f), dynamicChartTimeLabels.map { it.fraction })
+        assertTrue(dynamicChartTimeLabels.none { it.text == "0" })
         assertTrue(dynamicChartTimeLabels.none { it.text == "24:00" })
     }
 }

@@ -23,7 +23,6 @@ internal data class DynamicChartTimeLabel(
 )
 
 internal val dynamicChartTimeLabels = listOf(
-    DynamicChartTimeLabel("0", 0f),
     DynamicChartTimeLabel("06:00", 0.25f),
     DynamicChartTimeLabel("12:00", 0.5f),
     DynamicChartTimeLabel("18:00", 0.75f)
