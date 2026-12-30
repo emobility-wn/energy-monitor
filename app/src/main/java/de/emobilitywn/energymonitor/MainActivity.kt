@@ -16,6 +16,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import de.emobilitywn.energymonitor.ui.EnergyMonitorApp
 import de.emobilitywn.energymonitor.ui.EnergyTheme
 import de.emobilitywn.energymonitor.ui.EnergyViewModel
+import de.emobilitywn.energymonitor.ui.WallboxParameterViewModel
 import de.emobilitywn.energymonitor.ui.WeatherViewModel
 
 private val LOCATION_PERMISSIONS = arrayOf(
@@ -40,6 +41,7 @@ class MainActivity : ComponentActivity() {
                     factory = EnergyViewModel.Factory
                 )
                 val weatherViewModel: WeatherViewModel = viewModel()
+                val wallboxParameterViewModel: WallboxParameterViewModel = viewModel()
                 val locationPermissionLauncher = rememberLauncherForActivityResult(
                     contract = ActivityResultContracts.RequestMultiplePermissions()
                 ) { grants ->
@@ -52,6 +54,7 @@ class MainActivity : ComponentActivity() {
                 EnergyMonitorApp(
                     viewModel = viewModel,
                     weatherViewModel = weatherViewModel,
+                    wallboxParameterViewModel = wallboxParameterViewModel,
                     darkTheme = darkTheme,
                     onToggleTheme = { themeOverride = if (darkTheme) 0 else 1 },
                     onDetectLocation = { locationPermissionLauncher.launch(LOCATION_PERMISSIONS) }

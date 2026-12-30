@@ -17,7 +17,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -25,6 +29,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -45,6 +50,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -60,8 +66,11 @@ import de.emobilitywn.energymonitor.data.PriceAxisScale
 import de.emobilitywn.energymonitor.data.PriceDaySelection
 import de.emobilitywn.energymonitor.data.PricePoint
 import de.emobilitywn.energymonitor.data.PriceWindow
+import de.emobilitywn.energymonitor.data.WallboxParameter
 import de.emobilitywn.energymonitor.data.WeatherLocation
 import de.emobilitywn.energymonitor.data.WindUnit
+import de.emobilitywn.energymonitor.data.parseWallboxParameterInput
+import java.util.Locale
 import kotlin.math.abs
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -70,12 +79,14 @@ import kotlinx.coroutines.flow.Flow
 fun EnergyMonitorApp(
     viewModel: EnergyViewModel,
     weatherViewModel: WeatherViewModel,
+    wallboxParameterViewModel: WallboxParameterViewModel,
     darkTheme: Boolean,
     onToggleTheme: () -> Unit,
     onDetectLocation: () -> Unit
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val weatherState by weatherViewModel.uiState.collectAsStateWithLifecycle()
+    val wallboxParameter by wallboxParameterViewModel.parameter.collectAsStateWithLifecycle()
     val lifecycleOwner = LocalLifecycleOwner.current
     LaunchedEffect(viewModel, lifecycleOwner) {
         lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -133,6 +144,8 @@ fun EnergyMonitorApp(
                 snapshot = snapshot,
                 errorMessage = state.errorMessage,
                 weatherState = weatherState,
+                wallboxParameter = wallboxParameter,
+                onWallboxParameterChange = wallboxParameterViewModel::updateParameter,
                 onWindUnitChange = weatherViewModel::setWindUnit,
                 onSaveWeatherLocation = { location ->
                     weatherViewModel.updateLocation(location.name, location.latitude, location.longitude)
@@ -237,6 +250,8 @@ private fun DashboardContent(
     snapshot: EnergySnapshot,
     errorMessage: String?,
     weatherState: WeatherUiState,
+    wallboxParameter: WallboxParameter,
+    onWallboxParameterChange: (WallboxParameter) -> Unit,
     onWindUnitChange: (WindUnit) -> Unit,
     onSaveWeatherLocation: (WeatherLocation) -> Unit,
     onRefreshWeather: () -> Unit,
@@ -269,7 +284,11 @@ private fun DashboardContent(
             }
         }
         item {
-            WallboxOptimusCard(prices = snapshot.prices)
+            WallboxOptimusCard(
+                prices = snapshot.prices,
+                parameter = wallboxParameter,
+                onParameterChange = onWallboxParameterChange
+            )
         }
         item {
             PriceCard(
@@ -761,7 +780,12 @@ private fun BestWindowCard(
 }
 
 @Composable
-private fun WallboxOptimusCard(prices: List<PricePoint>) {
+private fun WallboxOptimusCard(
+    prices: List<PricePoint>,
+    parameter: WallboxParameter,
+    onParameterChange: (WallboxParameter) -> Unit
+) {
+    var showParameterDialog by remember { mutableStateOf(false) }
     val lifecycleOwner = LocalLifecycleOwner.current
     var currentTimeEpochSeconds by remember {
         mutableLongStateOf(System.currentTimeMillis() / 1_000L)
@@ -789,10 +813,19 @@ private fun WallboxOptimusCard(prices: List<PricePoint>) {
     val priceRanks = windows.sortedBy { it.averageCtKwh }
         .mapIndexed { index, window -> window.startEpochSeconds to index }
         .toMap()
+    val fixedCostCtPerKwh = parameter.fixedCostCtPerKwh()
 
     SectionCard(
         title = "Wallbox Optimus",
-        subtitle = "Vier günstigste Ladefenster · je 6 Stunden · H: heute / M: morgen"
+        subtitle = "Vier günstigste Ladefenster · je 6 Stunden · H: heute / M: morgen",
+        action = {
+            TextButton(
+                onClick = { showParameterDialog = true },
+                modifier = Modifier.size(40.dp)
+            ) {
+                Text("P")
+            }
+        }
     ) {
         if (windows.isEmpty()) {
             EmptyText("Noch keine vollständigen 6-h-Fenster verfügbar.")
@@ -804,6 +837,7 @@ private fun WallboxOptimusCard(prices: List<PricePoint>) {
                 windows.forEach { window ->
                     val rank = priceRanks.getValue(window.startEpochSeconds)
                     val contentColor = if (rank == 1) Color.Black else Color.White
+                    val displayedPrice = parameter.plusFixedCosts(window.averageCtKwh)
                     Column(
                         modifier = Modifier.weight(1f),
                         horizontalAlignment = Alignment.CenterHorizontally
@@ -818,7 +852,7 @@ private fun WallboxOptimusCard(prices: List<PricePoint>) {
                         ) {
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                 Text(
-                                    text = "Ø ${formatDecimal(window.averageCtKwh, 1)}",
+                                    text = "Ø ${formatDecimal(displayedPrice, 1)}",
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.Bold,
                                     color = contentColor
@@ -826,6 +860,11 @@ private fun WallboxOptimusCard(prices: List<PricePoint>) {
                                 Text(
                                     text = "ct/kWh",
                                     style = MaterialTheme.typography.bodySmall,
+                                    color = contentColor
+                                )
+                                Text(
+                                    text = if (fixedCostCtPerKwh > 0.0) "Gesamt" else "Börse",
+                                    style = MaterialTheme.typography.labelSmall,
                                     color = contentColor
                                 )
                             }
@@ -850,6 +889,147 @@ private fun WallboxOptimusCard(prices: List<PricePoint>) {
             }
         }
     }
+    if (showParameterDialog) {
+        WallboxParameterDialog(
+            parameter = parameter,
+            onDismiss = { showParameterDialog = false },
+            onSave = { updatedParameter ->
+                onParameterChange(updatedParameter)
+                showParameterDialog = false
+            }
+        )
+    }
+}
+
+@Composable
+private fun WallboxParameterDialog(
+    parameter: WallboxParameter,
+    onDismiss: () -> Unit,
+    onSave: (WallboxParameter) -> Unit
+) {
+    var monthlyCost by remember(parameter) {
+        mutableStateOf(parameterInput(parameter.monthlyCostEur))
+    }
+    var meteringDailyCost by remember(parameter) {
+        mutableStateOf(parameterInput(parameter.meteringDailyCostEur))
+    }
+    var gridDailyCost by remember(parameter) {
+        mutableStateOf(parameterInput(parameter.gridDailyCostEur))
+    }
+    var vatPercent by remember(parameter) {
+        mutableStateOf(parameterInput(parameter.vatPercent, blankIfZero = false))
+    }
+    var monthlyConsumption by remember(parameter) {
+        mutableStateOf(parameterInput(parameter.monthlyConsumptionKwh))
+    }
+    var error by remember(parameter) { mutableStateOf<String?>(null) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Eigener Stromtarif") },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                WallboxParameterField(
+                    value = monthlyCost,
+                    onValueChange = { monthlyCost = it },
+                    label = "Kosten pro Monat in €:"
+                )
+                WallboxParameterField(
+                    value = meteringDailyCost,
+                    onValueChange = { meteringDailyCost = it },
+                    label = "Messstellengebühr pro Tag in €:"
+                )
+                WallboxParameterField(
+                    value = gridDailyCost,
+                    onValueChange = { gridDailyCost = it },
+                    label = "Netznutzungsgebühr pro Tag in €:"
+                )
+                WallboxParameterField(
+                    value = vatPercent,
+                    onValueChange = { vatPercent = it },
+                    label = "MwSt in %:"
+                )
+                WallboxParameterField(
+                    value = monthlyConsumption,
+                    onValueChange = { monthlyConsumption = it },
+                    label = "Voraussichtlicher Verbrauch pro Monat in kWh:"
+                )
+                Text(
+                    text = "Tagessätze × 30, MwSt. auf die Monatssumme. Aufschlag = Monatssumme ÷ Verbrauch × 100 in ct/kWh.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                error?.let { message ->
+                    Text(
+                        text = message,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    try {
+                        val updatedParameter = WallboxParameter(
+                            monthlyCostEur = parseWallboxParameterInput(monthlyCost),
+                            meteringDailyCostEur = parseWallboxParameterInput(meteringDailyCost),
+                            gridDailyCostEur = parseWallboxParameterInput(gridDailyCost),
+                            vatPercent = parseWallboxParameterInput(vatPercent),
+                            monthlyConsumptionKwh = parseWallboxParameterInput(monthlyConsumption)
+                        )
+                        val hasCosts = listOf(
+                            updatedParameter.monthlyCostEur,
+                            updatedParameter.meteringDailyCostEur,
+                            updatedParameter.gridDailyCostEur
+                        ).any { it > 0.0 }
+                        if (hasCosts && updatedParameter.monthlyConsumptionKwh <= 0.0) {
+                            error = "Bitte Verbrauch pro Monat größer 0 eingeben."
+                        } else {
+                            error = null
+                            onSave(updatedParameter)
+                        }
+                    } catch (exception: IllegalArgumentException) {
+                        error = exception.message ?: "Bitte Eingaben prüfen."
+                    }
+                }
+            ) {
+                Text("Speichern")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Abbrechen")
+            }
+        }
+    )
+}
+
+@Composable
+private fun WallboxParameterField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    label: String
+) {
+    OutlinedTextField(
+        value = value,
+        onValueChange = onValueChange,
+        label = { Text(label) },
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+        modifier = Modifier.fillMaxWidth()
+    )
+}
+
+private fun parameterInput(value: Double, blankIfZero: Boolean = true): String {
+    if (blankIfZero && value == 0.0) return ""
+    return String.format(Locale.GERMANY, "%.4f", value)
+        .trimEnd('0')
+        .trimEnd(',')
 }
 
 @Composable
@@ -990,6 +1170,7 @@ internal fun SectionCard(
     title: String,
     modifier: Modifier = Modifier,
     subtitle: String? = null,
+    action: (@Composable () -> Unit)? = null,
     content: @Composable () -> Unit
 ) {
     Card(
@@ -1004,18 +1185,29 @@ internal fun SectionCard(
             modifier = Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold
-                )
-                if (subtitle != null) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
                     Text(
-                        text = subtitle,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        text = title,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold
                     )
+                    if (subtitle != null) {
+                        Text(
+                            text = subtitle,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+                if (action != null) {
+                    action()
                 }
             }
             content()

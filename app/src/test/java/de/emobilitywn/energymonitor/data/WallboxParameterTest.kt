@@ -1,0 +1,62 @@
+package de.emobilitywn.energymonitor.data
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertThrows
+import org.junit.Test
+
+class WallboxParameterTest {
+    @Test
+    fun calculatesFixedCostsWithDailyRatesVatAndConsumption() {
+        val parameter = WallboxParameter(
+            monthlyCostEur = 10.0,
+            meteringDailyCostEur = 0.5,
+            gridDailyCostEur = 0.3,
+            vatPercent = 19.0,
+            monthlyConsumptionKwh = 250.0
+        )
+
+        assertEquals(16.184, parameter.fixedCostCtPerKwh(), 0.0001)
+        assertEquals(21.184, parameter.plusFixedCosts(5.0), 0.0001)
+    }
+
+    @Test
+    fun defaultsToNineteenPercentVatWithoutSurcharge() {
+        val parameter = WallboxParameter()
+
+        assertEquals(19.0, parameter.vatPercent, 0.0)
+        assertEquals(0.0, parameter.fixedCostCtPerKwh(), 0.0)
+    }
+
+    @Test
+    fun returnsZeroWithoutConsumptionOrCosts() {
+        val withoutConsumption = WallboxParameter(
+            monthlyCostEur = 10.0,
+            monthlyConsumptionKwh = 0.0
+        )
+        val withoutCosts = WallboxParameter(monthlyConsumptionKwh = 250.0)
+
+        assertEquals(0.0, withoutConsumption.fixedCostCtPerKwh(), 0.0)
+        assertEquals(0.0, withoutCosts.fixedCostCtPerKwh(), 0.0)
+    }
+
+    @Test
+    fun parsesGermanDecimalsAndBlankInputs() {
+        assertEquals(0.25, parseWallboxParameterInput(" 0,25 "), 0.0001)
+        assertEquals(19.0, parseWallboxParameterInput("19"), 0.0001)
+        assertEquals(1_000.0, parseWallboxParameterInput("1000"), 0.0001)
+        assertEquals(0.0, parseWallboxParameterInput(" "), 0.0)
+    }
+
+    @Test
+    fun rejectsInvalidNegativeAndNonFiniteInputs() {
+        assertThrows(IllegalArgumentException::class.java) {
+            parseWallboxParameterInput("abc")
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            parseWallboxParameterInput("-1")
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            parseWallboxParameterInput("NaN")
+        }
+    }
+}
