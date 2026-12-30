@@ -3,6 +3,7 @@ package de.emobilitywn.energymonitor.ui
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -18,6 +19,7 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -819,11 +821,19 @@ private fun WallboxOptimusCard(
         title = "Wallbox Optimus",
         subtitle = "Vier günstigste Ladefenster · je 6 Stunden · H: heute / M: morgen",
         action = {
-            TextButton(
-                onClick = { showParameterDialog = true },
-                modifier = Modifier.size(40.dp)
-            ) {
-                Text("P")
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                TextButton(
+                    onClick = { showParameterDialog = true },
+                    modifier = Modifier.size(40.dp)
+                ) {
+                    Text("P")
+                }
+                WallboxPowerButton(
+                    enabled = parameter.enabled,
+                    onToggle = {
+                        onParameterChange(parameter.copy(enabled = !parameter.enabled))
+                    }
+                )
             }
         }
     ) {
@@ -898,6 +908,60 @@ private fun WallboxOptimusCard(
                 showParameterDialog = false
             }
         )
+    }
+}
+
+@Composable
+private fun WallboxPowerButton(
+    enabled: Boolean,
+    onToggle: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val iconColor = if (enabled) {
+        MaterialTheme.colorScheme.primary
+    } else {
+        MaterialTheme.colorScheme.onSurfaceVariant
+    }
+    val backgroundColor = if (enabled) {
+        MaterialTheme.colorScheme.primaryContainer
+    } else {
+        Color.Transparent
+    }
+    Box(
+        modifier = modifier
+            .size(40.dp)
+            .clip(CircleShape)
+            .background(backgroundColor)
+            .clickable(
+                onClick = onToggle,
+                onClickLabel = if (enabled) {
+                    "Fixkosten ausschalten"
+                } else {
+                    "Fixkosten einschalten"
+                }
+            ),
+        contentAlignment = Alignment.Center
+    ) {
+        Canvas(modifier = Modifier.size(22.dp)) {
+            val strokeWidth = 2.4.dp.toPx()
+            val inset = strokeWidth * 1.2f
+            drawArc(
+                color = iconColor,
+                startAngle = -45f,
+                sweepAngle = 270f,
+                useCenter = false,
+                topLeft = Offset(inset, inset),
+                size = Size(size.width - 2 * inset, size.height - 2 * inset),
+                style = Stroke(width = strokeWidth, cap = StrokeCap.Round)
+            )
+            drawLine(
+                color = iconColor,
+                start = Offset(size.width / 2, size.height * 0.12f),
+                end = Offset(size.width / 2, size.height * 0.52f),
+                strokeWidth = strokeWidth,
+                cap = StrokeCap.Round
+            )
+        }
     }
 }
 
@@ -980,7 +1044,8 @@ private fun WallboxParameterDialog(
                             meteringDailyCostEur = parseWallboxParameterInput(meteringDailyCost),
                             gridDailyCostEur = parseWallboxParameterInput(gridDailyCost),
                             vatPercent = parseWallboxParameterInput(vatPercent),
-                            monthlyConsumptionKwh = parseWallboxParameterInput(monthlyConsumption)
+                            monthlyConsumptionKwh = parseWallboxParameterInput(monthlyConsumption),
+                            enabled = parameter.enabled
                         )
                         val hasCosts = listOf(
                             updatedParameter.monthlyCostEur,

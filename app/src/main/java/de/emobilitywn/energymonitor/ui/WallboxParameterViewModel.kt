@@ -32,6 +32,7 @@ class WallboxParameterViewModel(application: Application) : AndroidViewModel(app
             .putFloat(KEY_GRID_DAILY_COST, parameter.gridDailyCostEur.toFloat())
             .putFloat(KEY_VAT_PERCENT, parameter.vatPercent.toFloat())
             .putFloat(KEY_MONTHLY_CONSUMPTION, parameter.monthlyConsumptionKwh.toFloat())
+            .putBoolean(KEY_ENABLED, parameter.enabled)
             .apply()
         mutableParameter.value = parameter
     }
@@ -44,7 +45,8 @@ class WallboxParameterViewModel(application: Application) : AndroidViewModel(app
             KEY_VAT_PERCENT,
             WallboxParameter.DEFAULT_VAT_PERCENT.toFloat()
         ).toDouble(),
-        monthlyConsumptionKwh = preferences.getFloat(KEY_MONTHLY_CONSUMPTION, 0.0f).toDouble()
+        monthlyConsumptionKwh = preferences.getFloat(KEY_MONTHLY_CONSUMPTION, 0.0f).toDouble(),
+        enabled = preferences.getBoolean(KEY_ENABLED, true)
     )
 
     companion object {
@@ -54,5 +56,6 @@ class WallboxParameterViewModel(application: Application) : AndroidViewModel(app
         private const val KEY_GRID_DAILY_COST = "grid_daily_cost_eur"
         private const val KEY_VAT_PERCENT = "vat_percent"
         private const val KEY_MONTHLY_CONSUMPTION = "monthly_consumption_kwh"
+        private const val KEY_ENABLED = "enabled"
     }
 }

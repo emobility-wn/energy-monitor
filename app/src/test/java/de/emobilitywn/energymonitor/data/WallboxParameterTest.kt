@@ -2,6 +2,7 @@ package de.emobilitywn.energymonitor.data
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class WallboxParameterTest {
@@ -25,6 +26,25 @@ class WallboxParameterTest {
 
         assertEquals(19.0, parameter.vatPercent, 0.0)
         assertEquals(0.0, parameter.fixedCostCtPerKwh(), 0.0)
+        assertTrue(parameter.enabled)
+    }
+
+    @Test
+    fun disabledParameterRetainsValuesButRemovesSurcharge() {
+        val enabled = WallboxParameter(
+            monthlyCostEur = 10.0,
+            meteringDailyCostEur = 0.5,
+            gridDailyCostEur = 0.3,
+            vatPercent = 19.0,
+            monthlyConsumptionKwh = 250.0
+        )
+        val disabled = enabled.copy(enabled = false)
+
+        assertEquals(0.0, disabled.fixedCostCtPerKwh(), 0.0)
+        assertEquals(5.0, disabled.plusFixedCosts(5.0), 0.0)
+        assertEquals(enabled.monthlyCostEur, disabled.monthlyCostEur, 0.0)
+        assertEquals(enabled.monthlyConsumptionKwh, disabled.monthlyConsumptionKwh, 0.0)
+        assertEquals(16.184, disabled.copy(enabled = true).fixedCostCtPerKwh(), 0.0001)
     }
 
     @Test

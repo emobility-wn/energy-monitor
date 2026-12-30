@@ -5,10 +5,11 @@ data class WallboxParameter(
     val meteringDailyCostEur: Double = 0.0,
     val gridDailyCostEur: Double = 0.0,
     val vatPercent: Double = DEFAULT_VAT_PERCENT,
-    val monthlyConsumptionKwh: Double = 0.0
+    val monthlyConsumptionKwh: Double = 0.0,
+    val enabled: Boolean = true
 ) {
     fun fixedCostCtPerKwh(): Double {
-        if (monthlyConsumptionKwh <= 0.0) return 0.0
+        if (!enabled || monthlyConsumptionKwh <= 0.0) return 0.0
         val monthlyNetEur = monthlyCostEur + DAYS_PER_MONTH *
             (meteringDailyCostEur + gridDailyCostEur)
         val monthlyGrossEur = monthlyNetEur * (1.0 + vatPercent / 100.0)
