@@ -223,7 +223,7 @@ private fun WeatherBars(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(32.dp)
+                    .height(48.dp)
             ) {
                 Spacer(modifier = Modifier.width(64.dp))
                 Row(modifier = Modifier.weight(1f)) {
@@ -233,7 +233,7 @@ private fun WeatherBars(
                             contentAlignment = Alignment.Center
                         ) {
                             if (index % 3 == 0) {
-                                WeatherIcon(hour.iconKind, modifier = Modifier.size(28.dp))
+                                WeatherIcon(hour.iconKind, modifier = Modifier.size(42.dp))
                             }
                         }
                     }
