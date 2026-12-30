@@ -47,6 +47,30 @@ class WallboxParameterTest {
     }
 
     @Test
+    fun appliesSurchargeToEveryChartPoint() {
+        val parameter = WallboxParameter(
+            monthlyCostEur = 10.0,
+            meteringFeeEurPerKwh = 0.05,
+            gridFeeEurPerKwh = 0.03,
+            vatPercent = 19.0,
+            monthlyConsumptionKwh = 250.0
+        )
+        val points = listOf(
+            PricePoint(timestampEpochSeconds = 0L, ctKwh = 5.0),
+            PricePoint(timestampEpochSeconds = 900L, ctKwh = -2.0)
+        )
+
+        val grossPoints = points.map { it.withFixedCosts(parameter) }
+        val netPoints = points.map { it.withFixedCosts(parameter.copy(enabled = false)) }
+
+        assertEquals(19.28, grossPoints[0].ctKwh, 0.0001)
+        assertEquals(12.28, grossPoints[1].ctKwh, 0.0001)
+        assertEquals(5.0, netPoints[0].ctKwh, 0.0)
+        assertEquals(-2.0, netPoints[1].ctKwh, 0.0)
+        assertEquals(points.map { it.timestampEpochSeconds }, grossPoints.map { it.timestampEpochSeconds })
+    }
+
+    @Test
     fun defaultsToNineteenPercentVatWithoutSurcharge() {
         val parameter = WallboxParameter()
 

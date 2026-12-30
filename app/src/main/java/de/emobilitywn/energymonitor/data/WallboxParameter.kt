@@ -34,6 +34,9 @@ data class WallboxParameter(
     }
 }
 
+fun PricePoint.withFixedCosts(parameter: WallboxParameter): PricePoint =
+    copy(ctKwh = parameter.plusFixedCosts(ctKwh))
+
 internal fun parseWallboxParameterInput(input: String): Double {
     val cleaned = input.trim()
     if (cleaned.isEmpty()) return 0.0

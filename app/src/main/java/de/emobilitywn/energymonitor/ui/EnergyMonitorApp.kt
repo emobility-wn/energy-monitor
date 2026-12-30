@@ -72,6 +72,7 @@ import de.emobilitywn.energymonitor.data.WallboxParameter
 import de.emobilitywn.energymonitor.data.WeatherLocation
 import de.emobilitywn.energymonitor.data.WindUnit
 import de.emobilitywn.energymonitor.data.parseWallboxParameterInput
+import de.emobilitywn.energymonitor.data.withFixedCosts
 import java.util.Locale
 import kotlin.math.abs
 import kotlinx.coroutines.delay
@@ -316,7 +317,9 @@ private fun DashboardContent(
         item {
             PriceCard(
                 prices = snapshot.prices,
-                currentPriceCtKwh = snapshot.currentPriceCtKwh
+                currentPriceCtKwh = snapshot.currentPriceCtKwh,
+                parameter = wallboxParameter,
+                onParameterChange = onWallboxParameterChange
             )
         }
         item {
@@ -369,8 +372,18 @@ private fun DashboardContent(
 @Composable
 private fun PriceCard(
     prices: List<PricePoint>,
-    currentPriceCtKwh: Double?
+    currentPriceCtKwh: Double?,
+    parameter: WallboxParameter,
+    onParameterChange: (WallboxParameter) -> Unit
 ) {
+    val fixedCostCtPerKwh = parameter.fixedCostCtPerKwh()
+    val priceMode = if (fixedCostCtPerKwh > 0.0) "brutto" else "netto"
+    val displayPrices = remember(prices, parameter) {
+        prices.map { point ->
+            point.withFixedCosts(parameter)
+        }
+    }
+    val displayCurrentPrice = currentPriceCtKwh?.let { parameter.plusFixedCosts(it) }
     var hourly by rememberSaveable { mutableStateOf(false) }
     var selectedDay by rememberSaveable { mutableStateOf(PriceDaySelection.TODAY) }
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -398,9 +411,9 @@ private fun PriceCard(
 
     val intervalSeconds = if (hourly) 3_600L else 900L
     val resolutionPrices = if (hourly) {
-        PriceAnalytics.aggregateByHour(prices)
+        PriceAnalytics.aggregateByHour(displayPrices)
     } else {
-        prices
+        displayPrices
     }
     val range = PriceAnalytics.selectPriceRange(
         selection = selectedDay,
@@ -411,11 +424,11 @@ private fun PriceCard(
         currentTimeEpochSeconds = currentTimeEpochSeconds
     )
     val currentDayAverage = PriceAnalytics.averageBetween(
-        prices = prices,
+        prices = displayPrices,
         startEpochSeconds = currentDayRange.startEpochSeconds,
         endEpochSeconds = currentDayRange.endEpochSeconds
     )
-    val visibleRawPrices = prices.filter {
+    val visibleRawPrices = displayPrices.filter {
         it.timestampEpochSeconds >= range.startEpochSeconds &&
             it.timestampEpochSeconds < range.endEpochSeconds
     }
@@ -425,14 +438,14 @@ private fun PriceCard(
         visibleRawPrices
     }
     val scale = PriceAnalytics.calculatePriceAxisScale(visibleRawPrices)
-        ?: PriceAnalytics.calculatePriceAxisScale(prices)
+        ?: PriceAnalytics.calculatePriceAxisScale(displayPrices)
     val currentIndex = PriceAnalytics.findCurrentPriceIndex(
         prices = resolutionPrices,
         currentTimeEpochSeconds = currentTimeEpochSeconds,
         intervalSeconds = intervalSeconds
     )
     val currentPoint = currentIndex?.let { resolutionPrices[it] }
-    val gaugePrice = currentPoint?.ctKwh ?: currentPriceCtKwh
+    val gaugePrice = currentPoint?.ctKwh ?: displayCurrentPrice
     val gaugeStart = currentPoint?.timestampEpochSeconds ?: (
         currentTimeEpochSeconds - Math.floorMod(currentTimeEpochSeconds, intervalSeconds)
         )
@@ -440,7 +453,15 @@ private fun PriceCard(
 
     SectionCard(
         title = "Börsenstrompreis",
-        subtitle = "Day-Ahead DE/LU · ct/kWh netto"
+        subtitle = "Day-Ahead DE/LU · ct/kWh $priceMode",
+        action = {
+            WallboxPowerButton(
+                enabled = parameter.enabled,
+                onToggle = {
+                    onParameterChange(parameter.copy(enabled = !parameter.enabled))
+                }
+            )
+        }
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -473,9 +494,9 @@ private fun PriceCard(
         }
         Text(
             text = if (currentDayAverage == null) {
-                "Durchschnitt: – Cent"
+                "Durchschnitt: – Cent · $priceMode"
             } else {
-                "Durchschnitt: ${formatDecimal(currentDayAverage, 0)} Cent"
+                "Durchschnitt: ${formatDecimal(currentDayAverage, 0)} Cent · $priceMode"
             },
             modifier = Modifier.fillMaxWidth(),
             style = MaterialTheme.typography.titleLarge,
