@@ -295,7 +295,7 @@ private fun DashboardContent(
             }
         }
         item {
-            MetricsGrid(snapshot)
+            LiveEnergyCard(snapshot)
         }
         if (snapshot.bestWindow != null) {
             item {
@@ -699,6 +699,19 @@ private fun FrequencyCard(frequency: FrequencySnapshot?) {
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
+    }
+}
+
+@Composable
+private fun LiveEnergyCard(
+    snapshot: EnergySnapshot,
+    modifier: Modifier = Modifier
+) {
+    SectionCard(
+        title = "Live-Energie",
+        modifier = modifier
+    ) {
+        MetricsGrid(snapshot)
     }
 }
 
