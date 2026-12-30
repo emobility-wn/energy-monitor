@@ -51,6 +51,7 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 private val WeatherChartHeight = 160.dp
+internal const val WeatherBarWidthFraction = 0.65f
 
 @Composable
 fun WeatherCard(
@@ -281,7 +282,7 @@ private fun WeatherBars(
                             if (fraction > 0f) {
                                 Box(
                                     modifier = Modifier
-                                        .fillMaxWidth(0.65f)
+                                        .fillMaxWidth(WeatherBarWidthFraction)
                                         .fillMaxHeight(fraction)
                                         .background(barColor)
                                 )

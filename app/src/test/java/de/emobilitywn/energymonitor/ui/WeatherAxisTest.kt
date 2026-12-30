@@ -89,7 +89,12 @@ class WeatherAxisTest {
         val labels = weatherChartTimeLabels(hours)
 
         assertEquals(listOf("13:00", "19:00", "01:00", "07:00"), labels.map { it.text })
-        assertEquals(listOf(0, 6, 12, 18).map { (it + 0.5f) / 24 }, labels.map { it.fraction })
+        val barInset = (1f - WeatherBarWidthFraction) / 2f
+        assertEquals(
+            listOf(0, 6, 12, 18).map { (it + barInset) / 24 },
+            labels.map { it.fraction }
+        )
+        assertTrue(labels.all { it.leftAligned })
         assertTrue(weatherChartTimeLabels(emptyList()).isEmpty())
     }
 
@@ -100,6 +105,7 @@ class WeatherAxisTest {
             dynamicChartTimeLabels.map { it.text }
         )
         assertEquals(listOf(0.25f, 0.5f, 0.75f), dynamicChartTimeLabels.map { it.fraction })
+        assertTrue(dynamicChartTimeLabels.none { it.leftAligned })
         assertTrue(dynamicChartTimeLabels.none { it.text == "0" })
         assertTrue(dynamicChartTimeLabels.none { it.text == "24:00" })
     }
