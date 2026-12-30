@@ -7,17 +7,19 @@ import org.junit.Test
 
 class WallboxParameterTest {
     @Test
-    fun calculatesFixedCostsWithDailyRatesVatAndConsumption() {
+    fun calculatesNetAndGrossPricePerKwh() {
         val parameter = WallboxParameter(
             monthlyCostEur = 10.0,
-            meteringDailyCostEur = 0.5,
-            gridDailyCostEur = 0.3,
+            meteringFeeEurPerKwh = 0.05,
+            gridFeeEurPerKwh = 0.03,
             vatPercent = 19.0,
             monthlyConsumptionKwh = 250.0
         )
 
-        assertEquals(16.184, parameter.fixedCostCtPerKwh(), 0.0001)
-        assertEquals(21.184, parameter.plusFixedCosts(5.0), 0.0001)
+        assertEquals(0.12, parameter.netPriceEurPerKwh(), 0.0001)
+        assertEquals(0.1428, parameter.grossPriceEurPerKwh(), 0.0001)
+        assertEquals(14.28, parameter.fixedCostCtPerKwh(), 0.0001)
+        assertEquals(19.28, parameter.plusFixedCosts(5.0), 0.0001)
     }
 
     @Test
@@ -33,8 +35,8 @@ class WallboxParameterTest {
     fun disabledParameterRetainsValuesButRemovesSurcharge() {
         val enabled = WallboxParameter(
             monthlyCostEur = 10.0,
-            meteringDailyCostEur = 0.5,
-            gridDailyCostEur = 0.3,
+            meteringFeeEurPerKwh = 0.05,
+            gridFeeEurPerKwh = 0.03,
             vatPercent = 19.0,
             monthlyConsumptionKwh = 250.0
         )
@@ -44,13 +46,15 @@ class WallboxParameterTest {
         assertEquals(5.0, disabled.plusFixedCosts(5.0), 0.0)
         assertEquals(enabled.monthlyCostEur, disabled.monthlyCostEur, 0.0)
         assertEquals(enabled.monthlyConsumptionKwh, disabled.monthlyConsumptionKwh, 0.0)
-        assertEquals(16.184, disabled.copy(enabled = true).fixedCostCtPerKwh(), 0.0001)
+        assertEquals(14.28, disabled.copy(enabled = true).fixedCostCtPerKwh(), 0.0001)
     }
 
     @Test
     fun returnsZeroWithoutConsumptionOrCosts() {
         val withoutConsumption = WallboxParameter(
             monthlyCostEur = 10.0,
+            meteringFeeEurPerKwh = 0.05,
+            gridFeeEurPerKwh = 0.03,
             monthlyConsumptionKwh = 0.0
         )
         val withoutCosts = WallboxParameter(monthlyConsumptionKwh = 250.0)

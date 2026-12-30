@@ -20,16 +20,16 @@ class WallboxParameterViewModel(application: Application) : AndroidViewModel(app
         require(
             listOf(
                 parameter.monthlyCostEur,
-                parameter.meteringDailyCostEur,
-                parameter.gridDailyCostEur,
+                parameter.meteringFeeEurPerKwh,
+                parameter.gridFeeEurPerKwh,
                 parameter.vatPercent,
                 parameter.monthlyConsumptionKwh
             ).all { it.isFinite() && it >= 0.0 }
         ) { "Parameter müssen gültige, nichtnegative Zahlen sein." }
         preferences.edit()
             .putFloat(KEY_MONTHLY_COST, parameter.monthlyCostEur.toFloat())
-            .putFloat(KEY_METERING_DAILY_COST, parameter.meteringDailyCostEur.toFloat())
-            .putFloat(KEY_GRID_DAILY_COST, parameter.gridDailyCostEur.toFloat())
+            .putFloat(KEY_METERING_FEE, parameter.meteringFeeEurPerKwh.toFloat())
+            .putFloat(KEY_GRID_FEE, parameter.gridFeeEurPerKwh.toFloat())
             .putFloat(KEY_VAT_PERCENT, parameter.vatPercent.toFloat())
             .putFloat(KEY_MONTHLY_CONSUMPTION, parameter.monthlyConsumptionKwh.toFloat())
             .putBoolean(KEY_ENABLED, parameter.enabled)
@@ -39,8 +39,8 @@ class WallboxParameterViewModel(application: Application) : AndroidViewModel(app
 
     private fun readParameter() = WallboxParameter(
         monthlyCostEur = preferences.getFloat(KEY_MONTHLY_COST, 0.0f).toDouble(),
-        meteringDailyCostEur = preferences.getFloat(KEY_METERING_DAILY_COST, 0.0f).toDouble(),
-        gridDailyCostEur = preferences.getFloat(KEY_GRID_DAILY_COST, 0.0f).toDouble(),
+        meteringFeeEurPerKwh = preferences.getFloat(KEY_METERING_FEE, 0.0f).toDouble(),
+        gridFeeEurPerKwh = preferences.getFloat(KEY_GRID_FEE, 0.0f).toDouble(),
         vatPercent = preferences.getFloat(
             KEY_VAT_PERCENT,
             WallboxParameter.DEFAULT_VAT_PERCENT.toFloat()
@@ -52,8 +52,8 @@ class WallboxParameterViewModel(application: Application) : AndroidViewModel(app
     companion object {
         private const val PREFERENCES_NAME = "wallbox_parameters"
         private const val KEY_MONTHLY_COST = "monthly_cost_eur"
-        private const val KEY_METERING_DAILY_COST = "metering_daily_cost_eur"
-        private const val KEY_GRID_DAILY_COST = "grid_daily_cost_eur"
+        private const val KEY_METERING_FEE = "metering_fee_eur_per_kwh"
+        private const val KEY_GRID_FEE = "grid_fee_eur_per_kwh"
         private const val KEY_VAT_PERCENT = "vat_percent"
         private const val KEY_MONTHLY_CONSUMPTION = "monthly_consumption_kwh"
         private const val KEY_ENABLED = "enabled"

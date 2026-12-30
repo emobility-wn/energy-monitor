@@ -974,11 +974,11 @@ private fun WallboxParameterDialog(
     var monthlyCost by remember(parameter) {
         mutableStateOf(parameterInput(parameter.monthlyCostEur))
     }
-    var meteringDailyCost by remember(parameter) {
-        mutableStateOf(parameterInput(parameter.meteringDailyCostEur))
+    var meteringFee by remember(parameter) {
+        mutableStateOf(parameterInput(parameter.meteringFeeEurPerKwh))
     }
-    var gridDailyCost by remember(parameter) {
-        mutableStateOf(parameterInput(parameter.gridDailyCostEur))
+    var gridFee by remember(parameter) {
+        mutableStateOf(parameterInput(parameter.gridFeeEurPerKwh))
     }
     var vatPercent by remember(parameter) {
         mutableStateOf(parameterInput(parameter.vatPercent, blankIfZero = false))
@@ -1002,14 +1002,14 @@ private fun WallboxParameterDialog(
                     label = "Kosten pro Monat in €:"
                 )
                 WallboxParameterField(
-                    value = meteringDailyCost,
-                    onValueChange = { meteringDailyCost = it },
-                    label = "Messstellengebühr pro Tag in €:"
+                    value = meteringFee,
+                    onValueChange = { meteringFee = it },
+                    label = "Messstellengebühr in €/kWh:"
                 )
                 WallboxParameterField(
-                    value = gridDailyCost,
-                    onValueChange = { gridDailyCost = it },
-                    label = "Netznutzungsgebühr pro Tag in €:"
+                    value = gridFee,
+                    onValueChange = { gridFee = it },
+                    label = "Netznutzungsgebühr in €/kWh:"
                 )
                 WallboxParameterField(
                     value = vatPercent,
@@ -1022,7 +1022,7 @@ private fun WallboxParameterDialog(
                     label = "Voraussichtlicher Verbrauch pro Monat in kWh:"
                 )
                 Text(
-                    text = "Tagessätze × 30, MwSt. auf die Monatssumme. Aufschlag = Monatssumme ÷ Verbrauch × 100 in ct/kWh.",
+                    text = "Netto = Monatskosten ÷ Verbrauch + Gebühren. Brutto = Netto + MwSt-Betrag; Diagramm = Brutto × 100 in ct/kWh.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -1041,16 +1041,16 @@ private fun WallboxParameterDialog(
                     try {
                         val updatedParameter = WallboxParameter(
                             monthlyCostEur = parseWallboxParameterInput(monthlyCost),
-                            meteringDailyCostEur = parseWallboxParameterInput(meteringDailyCost),
-                            gridDailyCostEur = parseWallboxParameterInput(gridDailyCost),
+                            meteringFeeEurPerKwh = parseWallboxParameterInput(meteringFee),
+                            gridFeeEurPerKwh = parseWallboxParameterInput(gridFee),
                             vatPercent = parseWallboxParameterInput(vatPercent),
                             monthlyConsumptionKwh = parseWallboxParameterInput(monthlyConsumption),
                             enabled = parameter.enabled
                         )
                         val hasCosts = listOf(
                             updatedParameter.monthlyCostEur,
-                            updatedParameter.meteringDailyCostEur,
-                            updatedParameter.gridDailyCostEur
+                            updatedParameter.meteringFeeEurPerKwh,
+                            updatedParameter.gridFeeEurPerKwh
                         ).any { it > 0.0 }
                         if (hasCosts && updatedParameter.monthlyConsumptionKwh <= 0.0) {
                             error = "Bitte Verbrauch pro Monat größer 0 eingeben."

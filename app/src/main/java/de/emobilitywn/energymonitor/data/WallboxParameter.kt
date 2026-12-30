@@ -2,18 +2,28 @@ package de.emobilitywn.energymonitor.data
 
 data class WallboxParameter(
     val monthlyCostEur: Double = 0.0,
-    val meteringDailyCostEur: Double = 0.0,
-    val gridDailyCostEur: Double = 0.0,
+    val meteringFeeEurPerKwh: Double = 0.0,
+    val gridFeeEurPerKwh: Double = 0.0,
     val vatPercent: Double = DEFAULT_VAT_PERCENT,
     val monthlyConsumptionKwh: Double = 0.0,
     val enabled: Boolean = true
 ) {
+    fun netPriceEurPerKwh(): Double {
+        if (monthlyConsumptionKwh <= 0.0) return 0.0
+        return monthlyCostEur / monthlyConsumptionKwh +
+            meteringFeeEurPerKwh +
+            gridFeeEurPerKwh
+    }
+
+    fun grossPriceEurPerKwh(): Double {
+        val netPrice = netPriceEurPerKwh()
+        val vatAmount = netPrice * vatPercent / 100.0
+        return netPrice + vatAmount
+    }
+
     fun fixedCostCtPerKwh(): Double {
-        if (!enabled || monthlyConsumptionKwh <= 0.0) return 0.0
-        val monthlyNetEur = monthlyCostEur + DAYS_PER_MONTH *
-            (meteringDailyCostEur + gridDailyCostEur)
-        val monthlyGrossEur = monthlyNetEur * (1.0 + vatPercent / 100.0)
-        return monthlyGrossEur / monthlyConsumptionKwh * 100.0
+        if (!enabled) return 0.0
+        return grossPriceEurPerKwh() * 100.0
     }
 
     fun plusFixedCosts(bookPriceCtKwh: Double): Double =
@@ -21,7 +31,6 @@ data class WallboxParameter(
 
     companion object {
         const val DEFAULT_VAT_PERCENT = 19.0
-        private const val DAYS_PER_MONTH = 30.0
     }
 }
 
