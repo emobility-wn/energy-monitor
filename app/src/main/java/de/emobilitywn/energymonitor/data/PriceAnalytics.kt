@@ -59,7 +59,6 @@ object PriceAnalytics {
         val today = Instant.ofEpochSecond(currentTimeEpochSeconds).atZone(zone).toLocalDate()
         val rangeStart = today.atStartOfDay(zone).toInstant().epochSecond
         val rangeEnd = today.plusDays(2).atStartOfDay(zone).toInstant().epochSecond
-        val earliestStart = currentTimeEpochSeconds - MAX_STARTED_AGO_SECONDS
         val boundedPrices = prices.filter {
             it.timestampEpochSeconds >= rangeStart && it.timestampEpochSeconds < rangeEnd
         }.sortedBy { it.timestampEpochSeconds }
@@ -71,10 +70,11 @@ object PriceAnalytics {
         val candidates = boundedPrices.map { it.timestampEpochSeconds }
             .distinct()
             .filter { timestamp ->
+                val endEpochSeconds = timestamp + SIX_HOURS_SECONDS
                 val localTime = Instant.ofEpochSecond(timestamp).atZone(zone)
                 timestamp >= rangeStart &&
-                    timestamp >= earliestStart &&
-                    timestamp + SIX_HOURS_SECONDS <= rangeEnd &&
+                    endEpochSeconds > currentTimeEpochSeconds &&
+                    endEpochSeconds <= rangeEnd &&
                     localTime.minute == 0 &&
                     localTime.second == 0
             }
@@ -316,7 +316,6 @@ object PriceAnalytics {
     )
 
     private const val SIX_HOURS_SECONDS = 21_600L
-    private const val MAX_STARTED_AGO_SECONDS = 3_600L
 
     private fun inferPriceInterval(prices: List<PricePoint>): Long {
         val timestamps = prices.map { it.timestampEpochSeconds }.distinct().sorted()

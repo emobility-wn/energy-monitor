@@ -207,22 +207,23 @@ class PriceAnalyticsTest {
     }
 
     @Test
-    fun excludesWindowsStartedMoreThanOneHourAgo() {
+    fun keepsOngoingWindowsUntilTheirEnd() {
         val zone = ZoneId.of("UTC")
         val today = LocalDate.of(2026, 12, 28)
         val dayStart = today.atStartOfDay(zone).toInstant().epochSecond
         val prices = hourlyPrices(today, zone, days = 2)
         setBlockPrice(prices, dayStart, startHour = 0, price = 1.0)
-        setBlockPrice(prices, dayStart, startHour = 11, price = 2.0)
+        setBlockPrice(prices, dayStart, startHour = 6, price = 3.0)
+        setBlockPrice(prices, dayStart, startHour = 7, price = 2.0)
         val now = today.atTime(12, 0).atZone(zone).toInstant().epochSecond
 
         val windows = PriceAnalytics.findBestSixHourWindows(prices, now, zone)
 
         assertTrue(windows.isNotEmpty())
-        assertTrue(windows.all { it.startEpochSeconds >= now - 3_600L })
         assertTrue(windows.all { it.endEpochSeconds > now })
-        assertTrue(windows.any { it.startEpochSeconds == dayStart + 11 * 3_600L })
+        assertTrue(windows.any { it.startEpochSeconds == dayStart + 7 * 3_600L })
         assertTrue(windows.none { it.startEpochSeconds == dayStart })
+        assertTrue(windows.none { it.endEpochSeconds <= now })
     }
 
     @Test
