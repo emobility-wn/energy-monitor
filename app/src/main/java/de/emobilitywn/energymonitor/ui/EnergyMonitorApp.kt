@@ -89,6 +89,7 @@ fun EnergyMonitorApp(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val weatherState by weatherViewModel.uiState.collectAsStateWithLifecycle()
     val wallboxParameter by wallboxParameterViewModel.parameter.collectAsStateWithLifecycle()
+    var showParameterDialog by remember { mutableStateOf(false) }
     val lifecycleOwner = LocalLifecycleOwner.current
     LaunchedEffect(viewModel, lifecycleOwner) {
         lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -119,6 +120,7 @@ fun EnergyMonitorApp(
             darkTheme = darkTheme,
             isRefreshing = state.isRefreshing || weatherState.isLoading,
             onToggleTheme = onToggleTheme,
+            onOpenParameters = { showParameterDialog = true },
             onRefresh = {
                 viewModel.refresh()
                 weatherViewModel.refresh()
@@ -162,6 +164,16 @@ fun EnergyMonitorApp(
             )
         }
     }
+    if (showParameterDialog) {
+        WallboxParameterDialog(
+            parameter = wallboxParameter,
+            onDismiss = { showParameterDialog = false },
+            onSave = { updatedParameter ->
+                wallboxParameterViewModel.updateParameter(updatedParameter)
+                showParameterDialog = false
+            }
+        )
+    }
 }
 
 @Composable
@@ -169,6 +181,7 @@ private fun MonitorHeader(
     darkTheme: Boolean,
     isRefreshing: Boolean,
     onToggleTheme: () -> Unit,
+    onOpenParameters: () -> Unit,
     onRefresh: () -> Unit
 ) {
     Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
@@ -185,6 +198,12 @@ private fun MonitorHeader(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+            }
+            TextButton(
+                onClick = onOpenParameters,
+                modifier = Modifier.size(40.dp)
+            ) {
+                Text("P")
             }
             TextButton(onClick = onToggleTheme) {
                 Text(if (darkTheme) "Hell" else "Dunkel")
@@ -281,7 +300,9 @@ private fun DashboardContent(
             item {
                 BestWindowCard(
                     window = snapshot.bestWindow,
-                    currentPriceCtKwh = snapshot.currentPriceCtKwh
+                    currentPriceCtKwh = snapshot.currentPriceCtKwh,
+                    parameter = wallboxParameter,
+                    onParameterChange = onWallboxParameterChange
                 )
             }
         }
@@ -742,8 +763,14 @@ private fun MetricCard(
 @Composable
 private fun BestWindowCard(
     window: PriceWindow,
-    currentPriceCtKwh: Double?
+    currentPriceCtKwh: Double?,
+    parameter: WallboxParameter,
+    onParameterChange: (WallboxParameter) -> Unit
 ) {
+    val fixedCostCtPerKwh = parameter.fixedCostCtPerKwh()
+    val displayedAverage = parameter.plusFixedCosts(window.averageCtKwh)
+    val displayedCurrentPrice = currentPriceCtKwh?.let { parameter.plusFixedCosts(it) }
+    val priceMode = if (fixedCostCtPerKwh > 0.0) "brutto" else "netto"
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(18.dp),
@@ -755,12 +782,21 @@ private fun BestWindowCard(
             modifier = Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            Text(
-                text = "Günstigstes 3-h-Fenster",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onPrimaryContainer
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = "Günstigstes 3-h-Fenster",
+                    modifier = Modifier.weight(1f),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                )
+                WallboxPowerButton(
+                    enabled = parameter.enabled,
+                    onToggle = {
+                        onParameterChange(parameter.copy(enabled = !parameter.enabled))
+                    }
+                )
+            }
             Text(
                 text = formatPriceWindow(window),
                 style = MaterialTheme.typography.headlineSmall,
@@ -768,12 +804,16 @@ private fun BestWindowCard(
                 color = MaterialTheme.colorScheme.onPrimaryContainer
             )
             Text(
-                text = "Ø ${formatDecimal(window.averageCtKwh, 2)} ct/kWh an der Börse",
+                text = "Ø ${formatDecimal(displayedAverage, 2)} ct/kWh · $priceMode",
                 style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onPrimaryContainer
             )
             Text(
-                text = "Aktuell ${formatDecimal(currentPriceCtKwh, 2)} ct/kWh · ohne Steuern, Umlagen und Netzentgelte",
+                text = if (fixedCostCtPerKwh > 0.0) {
+                    "Aktuell ${formatDecimal(displayedCurrentPrice, 2)} ct/kWh · brutto inkl. Fixkosten und MwSt."
+                } else {
+                    "Aktuell ${formatDecimal(displayedCurrentPrice, 2)} ct/kWh · netto · ohne Steuern, Umlagen und Netzentgelte"
+                },
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onPrimaryContainer
             )
@@ -787,7 +827,6 @@ private fun WallboxOptimusCard(
     parameter: WallboxParameter,
     onParameterChange: (WallboxParameter) -> Unit
 ) {
-    var showParameterDialog by remember { mutableStateOf(false) }
     val lifecycleOwner = LocalLifecycleOwner.current
     var currentTimeEpochSeconds by remember {
         mutableLongStateOf(System.currentTimeMillis() / 1_000L)
@@ -821,20 +860,12 @@ private fun WallboxOptimusCard(
         title = "Wallbox Optimus",
         subtitle = "Vier günstigste Ladefenster · je 6 Stunden · H: heute / M: morgen",
         action = {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                TextButton(
-                    onClick = { showParameterDialog = true },
-                    modifier = Modifier.size(40.dp)
-                ) {
-                    Text("P")
+            WallboxPowerButton(
+                enabled = parameter.enabled,
+                onToggle = {
+                    onParameterChange(parameter.copy(enabled = !parameter.enabled))
                 }
-                WallboxPowerButton(
-                    enabled = parameter.enabled,
-                    onToggle = {
-                        onParameterChange(parameter.copy(enabled = !parameter.enabled))
-                    }
-                )
-            }
+            )
         }
     ) {
         if (windows.isEmpty()) {
@@ -898,16 +929,6 @@ private fun WallboxOptimusCard(
                 EmptyText("Für vier Balken werden noch vollständige Preisdaten benötigt.")
             }
         }
-    }
-    if (showParameterDialog) {
-        WallboxParameterDialog(
-            parameter = parameter,
-            onDismiss = { showParameterDialog = false },
-            onSave = { updatedParameter ->
-                onParameterChange(updatedParameter)
-                showParameterDialog = false
-            }
-        )
     }
 }
 

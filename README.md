@@ -12,7 +12,7 @@ Native Android-App für den deutschen Stromnetz- und Börsenpreis-Monitor. Die O
 - Day-Ahead-Preise als Step-Area-Chart mit Heute-/Morgen-/2-Tage-Auswahl und dynamischer Y-Achse
 - Tagesauswahl für Heute und Morgen; die 2-Tage-Ansicht erscheint nur mit vollständigen Daten für Morgen
 - Umschaltung zwischen 15-Minuten-Werten und Stundenmitteln, Current-price-Kreis und aktueller Preislinie
-- Negative Preise und eine separate Karte für das günstigste 3-Stunden-Fenster
+- Negative Preise und eine separate Karte für das günstigste 3-Stunden-Fenster mit Netto/Brutto-Umschaltung
 - Wallbox Optimus mit vier günstigsten, nicht überlappenden 6-Stunden-Ladefenstern, Preis-Ranking und persistent gespeicherten, schaltbaren Fixkostenparametern
 - Helles und dunkles Farbschema
 - Manuelle Aktualisierung und automatische Aktualisierung alle 60 Sekunden im Vordergrund

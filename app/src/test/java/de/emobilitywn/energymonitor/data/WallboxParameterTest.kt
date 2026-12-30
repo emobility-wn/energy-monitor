@@ -23,6 +23,30 @@ class WallboxParameterTest {
     }
 
     @Test
+    fun appliesSameNetGrossLogicToWindowAndCurrentPrice() {
+        val parameter = WallboxParameter(
+            monthlyCostEur = 10.0,
+            meteringFeeEurPerKwh = 0.05,
+            gridFeeEurPerKwh = 0.03,
+            vatPercent = 19.0,
+            monthlyConsumptionKwh = 250.0
+        )
+        val bestWindow = PriceWindow(
+            startEpochSeconds = 0L,
+            endEpochSeconds = 10_800L,
+            averageCtKwh = 5.0,
+            dayLabel = null
+        )
+
+        assertEquals(19.28, parameter.plusFixedCosts(bestWindow.averageCtKwh), 0.0001)
+        assertEquals(21.28, parameter.plusFixedCosts(7.0), 0.0001)
+
+        val disabled = parameter.copy(enabled = false)
+        assertEquals(5.0, disabled.plusFixedCosts(bestWindow.averageCtKwh), 0.0)
+        assertEquals(7.0, disabled.plusFixedCosts(7.0), 0.0)
+    }
+
+    @Test
     fun defaultsToNineteenPercentVatWithoutSurcharge() {
         val parameter = WallboxParameter()
 
