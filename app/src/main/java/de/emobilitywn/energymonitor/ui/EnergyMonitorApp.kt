@@ -294,9 +294,6 @@ private fun DashboardContent(
                 InlineError(errorMessage)
             }
         }
-        item {
-            LiveEnergyCard(snapshot)
-        }
         if (snapshot.bestWindow != null) {
             item {
                 BestWindowCard(
@@ -321,6 +318,9 @@ private fun DashboardContent(
                 parameter = wallboxParameter,
                 onParameterChange = onWallboxParameterChange
             )
+        }
+        item {
+            LiveEnergyCard(snapshot)
         }
         item {
             SectionCard(
