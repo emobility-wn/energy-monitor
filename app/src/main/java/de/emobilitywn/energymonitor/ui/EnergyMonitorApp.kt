@@ -1230,7 +1230,10 @@ private fun SmallFact(
 @Composable
 private fun SourceCard(snapshot: EnergySnapshot) {
     val uriHandler = LocalUriHandler.current
-    SectionCard(title = "Daten & Hinweise") {
+    CollapsibleSectionCard(
+        title = "Daten & Hinweise",
+        preferenceKey = "daten_hinweise"
+    ) {
         Text(
             text = "Fachquelle: ${snapshot.sourceNote}",
             style = MaterialTheme.typography.bodySmall
