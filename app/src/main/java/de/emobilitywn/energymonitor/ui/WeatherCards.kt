@@ -183,7 +183,7 @@ private fun WindChart(
 @Composable
 private fun SunChart(hours: List<WeatherHour>) {
     val values = hours.map { it.sunshineMinutes }
-    val scale = WeatherScale.dynamic(values, minimumMaximum = 9.0)
+    val scale = WeatherScale.dynamic(values)
     val ticks = scale.ticks.map { WeatherTick(it) }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(
@@ -313,7 +313,10 @@ private fun WeatherBars(
                 }
             }
         }
-        DynamicChartTimeAxis(axisWidth = 64.dp)
+        DynamicChartTimeAxis(
+            axisWidth = 64.dp,
+            labels = weatherChartTimeLabels(hours)
+        )
     }
 }
 

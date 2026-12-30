@@ -16,6 +16,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import de.emobilitywn.energymonitor.data.WeatherHour
 
 internal data class DynamicChartTimeLabel(
     val text: String,
@@ -28,11 +29,24 @@ internal val dynamicChartTimeLabels = listOf(
     DynamicChartTimeLabel("18:00", 0.75f)
 )
 
+internal fun weatherChartTimeLabels(hours: List<WeatherHour>): List<DynamicChartTimeLabel> {
+    if (hours.isEmpty()) return emptyList()
+    return listOf(0, 6, 12, 18)
+        .filter { it < hours.size }
+        .map { index ->
+            DynamicChartTimeLabel(
+                text = formatTime(hours[index].timestampEpochSeconds),
+                fraction = (index + 0.5f) / hours.size
+            )
+        }
+}
+
 @Composable
 internal fun DynamicChartTimeAxis(
     axisWidth: Dp,
     modifier: Modifier = Modifier,
-    labelWidth: Dp = 48.dp
+    labelWidth: Dp = 48.dp,
+    labels: List<DynamicChartTimeLabel> = dynamicChartTimeLabels
 ) {
     Column(modifier = modifier.fillMaxWidth()) {
         Row(modifier = Modifier.fillMaxWidth()) {
@@ -43,7 +57,7 @@ internal fun DynamicChartTimeAxis(
                     .height(20.dp)
             ) {
                 val maximumOffset = (maxWidth - labelWidth).coerceAtLeast(0.dp)
-                dynamicChartTimeLabels.forEach { label ->
+                labels.forEach { label ->
                     val x = (maxWidth * label.fraction - labelWidth / 2)
                         .coerceIn(0.dp, maximumOffset)
                     Text(

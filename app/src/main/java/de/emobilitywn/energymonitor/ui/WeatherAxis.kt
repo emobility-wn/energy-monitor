@@ -15,10 +15,10 @@ internal data class WeatherScale(
     }
 
     companion object {
-        fun dynamic(values: List<Double>, minimumMaximum: Double): WeatherScale {
-            val minimum = ceil(minimumMaximum.coerceAtLeast(3.0) / 3.0) * 3.0
+        fun dynamic(values: List<Double>): WeatherScale {
             val rawMaximum = values.maxOrNull()?.coerceAtLeast(0.0) ?: 0.0
-            val maximum = maxOf(minimum, ceil(rawMaximum / 3.0) * 3.0)
+            val roundedMaximum = ceil(rawMaximum / 3.0) * 3.0
+            val maximum = if (roundedMaximum > 0.0) roundedMaximum else 3.0
             val step = maximum / 3.0
             return WeatherScale(
                 minimum = 0.0,
