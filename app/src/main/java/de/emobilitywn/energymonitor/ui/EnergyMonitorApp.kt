@@ -323,8 +323,9 @@ private fun DashboardContent(
             LiveEnergyCard(snapshot)
         }
         item {
-            SectionCard(
+            CollapsibleSectionCard(
                 title = "Was Deutschland gerade erzeugt",
+                preferenceKey = "strommix",
                 subtitle = "Strommix · Leistungsdaten: ${formatTimestamp(snapshot.powerUpdatedAtEpochSeconds)}"
             ) {
                 if (snapshot.mix.isEmpty()) {
@@ -336,8 +337,9 @@ private fun DashboardContent(
             }
         }
         item {
-            SectionCard(
+            CollapsibleSectionCard(
                 title = "Verlauf der letzten 24 Stunden",
+                preferenceKey = "power_verlauf",
                 subtitle = "Verbrauch und Erzeugung in Gigawatt"
             ) {
                 if (snapshot.powerHistory.size < 2) {
@@ -451,8 +453,9 @@ private fun PriceCard(
         )
     val gaugeEnd = gaugeStart + intervalSeconds
 
-    SectionCard(
+    CollapsibleSectionCard(
         title = "Börsenstrompreis",
+        preferenceKey = "boersenstrompreis",
         subtitle = "Day-Ahead DE/LU · ct/kWh $priceMode",
         action = {
             WallboxPowerButton(
@@ -641,13 +644,14 @@ private fun CurrentPriceGauge(
 
 @Composable
 private fun FrequencyCard(frequency: FrequencySnapshot?) {
-    SectionCard(
+    CollapsibleSectionCard(
         title = "Netzfrequenz",
+        preferenceKey = "netzfrequenz",
         subtitle = "Kontinentaleuropäisches Verbundnetz · Sollwert 50,000 Hz"
     ) {
         if (frequency == null) {
             EmptyText("Frequenzdaten sind derzeit nicht verfügbar.")
-            return@SectionCard
+            return@CollapsibleSectionCard
         }
         Row(verticalAlignment = Alignment.Bottom) {
             Text(
@@ -707,8 +711,9 @@ private fun LiveEnergyCard(
     snapshot: EnergySnapshot,
     modifier: Modifier = Modifier
 ) {
-    SectionCard(
+    CollapsibleSectionCard(
         title = "Live-Energie",
+        preferenceKey = "live_energie",
         modifier = modifier
     ) {
         MetricsGrid(snapshot)
@@ -801,6 +806,7 @@ private fun BestWindowCard(
     parameter: WallboxParameter,
     onParameterChange: (WallboxParameter) -> Unit
 ) {
+    val collapsibleState = rememberCollapsibleState("bestes_3h_fenster")
     val fixedCostCtPerKwh = parameter.fixedCostCtPerKwh()
     val displayedAverage = parameter.plusFixedCosts(window.averageCtKwh)
     val displayedCurrentPrice = currentPriceCtKwh?.let { parameter.plusFixedCosts(it) }
@@ -824,33 +830,41 @@ private fun BestWindowCard(
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onPrimaryContainer
                 )
-                WallboxPowerButton(
-                    enabled = parameter.enabled,
-                    onToggle = {
-                        onParameterChange(parameter.copy(enabled = !parameter.enabled))
-                    }
+                if (collapsibleState.expanded) {
+                    WallboxPowerButton(
+                        enabled = parameter.enabled,
+                        onToggle = {
+                            onParameterChange(parameter.copy(enabled = !parameter.enabled))
+                        }
+                    )
+                }
+                CollapseToggle(
+                    expanded = collapsibleState.expanded,
+                    onToggle = collapsibleState::toggle
                 )
             }
-            Text(
-                text = formatPriceWindow(window),
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onPrimaryContainer
-            )
-            Text(
-                text = "Ø ${formatDecimal(displayedAverage, 2)} ct/kWh · $priceMode",
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onPrimaryContainer
-            )
-            Text(
-                text = if (fixedCostCtPerKwh > 0.0) {
-                    "Aktuell ${formatDecimal(displayedCurrentPrice, 2)} ct/kWh · brutto inkl. Fixkosten und MwSt."
-                } else {
-                    "Aktuell ${formatDecimal(displayedCurrentPrice, 2)} ct/kWh · netto · ohne Steuern, Umlagen und Netzentgelte"
-                },
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onPrimaryContainer
-            )
+            if (collapsibleState.expanded) {
+                Text(
+                    text = formatPriceWindow(window),
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                )
+                Text(
+                    text = "Ø ${formatDecimal(displayedAverage, 2)} ct/kWh · $priceMode",
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                )
+                Text(
+                    text = if (fixedCostCtPerKwh > 0.0) {
+                        "Aktuell ${formatDecimal(displayedCurrentPrice, 2)} ct/kWh · brutto inkl. Fixkosten und MwSt."
+                    } else {
+                        "Aktuell ${formatDecimal(displayedCurrentPrice, 2)} ct/kWh · netto · ohne Steuern, Umlagen und Netzentgelte"
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                )
+            }
         }
     }
 }
@@ -890,8 +904,9 @@ private fun WallboxOptimusCard(
         .toMap()
     val fixedCostCtPerKwh = parameter.fixedCostCtPerKwh()
 
-    SectionCard(
+    CollapsibleSectionCard(
         title = "Wallbox Optimus",
+        preferenceKey = "wallbox_optimus",
         subtitle = "Vier günstigste Ladefenster · je 6 Stunden · H: heute / M: morgen",
         action = {
             WallboxPowerButton(

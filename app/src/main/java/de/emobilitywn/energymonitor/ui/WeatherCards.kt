@@ -67,8 +67,9 @@ fun WeatherCard(
     modifier: Modifier = Modifier
 ) {
     var showLocationDialog by remember { mutableStateOf(false) }
-    SectionCard(
+    CollapsibleSectionCard(
         title = "Wetterlage",
+        preferenceKey = "wetterlage",
         subtitle = "24-Stunden-Vorhersage · DWD / Bright Sky",
         modifier = modifier
     ) {

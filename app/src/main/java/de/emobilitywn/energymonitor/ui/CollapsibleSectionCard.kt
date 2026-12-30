@@ -1,6 +1,7 @@
 package de.emobilitywn.energymonitor.ui
 
 import android.content.Context
+import android.content.SharedPreferences
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -20,6 +21,37 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 
+internal class CollapsibleState(
+    private val preferences: SharedPreferences,
+    private val preferenceKey: String,
+    initialExpanded: Boolean
+) {
+    var expanded by mutableStateOf(initialExpanded)
+        private set
+
+    fun toggle() {
+        expanded = !expanded
+        preferences.edit()
+            .putBoolean(preferenceKey, expanded)
+            .apply()
+    }
+}
+
+@Composable
+internal fun rememberCollapsibleState(preferenceKey: String): CollapsibleState {
+    val context = LocalContext.current
+    val preferences = remember {
+        context.getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE)
+    }
+    return remember(preferenceKey) {
+        CollapsibleState(
+            preferences = preferences,
+            preferenceKey = preferenceKey,
+            initialExpanded = preferences.getBoolean(preferenceKey, true)
+        )
+    }
+}
+
 @Composable
 internal fun CollapsibleSectionCard(
     title: String,
@@ -29,42 +61,31 @@ internal fun CollapsibleSectionCard(
     action: (@Composable () -> Unit)? = null,
     content: @Composable () -> Unit
 ) {
-    val context = LocalContext.current
-    val preferences = remember {
-        context.getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE)
-    }
-    var expanded by remember(preferenceKey) {
-        mutableStateOf(preferences.getBoolean(preferenceKey, true))
-    }
+    val state = rememberCollapsibleState(preferenceKey)
     SectionCard(
         title = title,
         modifier = modifier,
-        subtitle = if (expanded) subtitle else null,
+        subtitle = if (state.expanded) subtitle else null,
         action = {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                if (expanded) {
+                if (state.expanded) {
                     action?.invoke()
                 }
                 CollapseToggle(
-                    expanded = expanded,
-                    onToggle = {
-                        expanded = !expanded
-                        preferences.edit()
-                            .putBoolean(preferenceKey, expanded)
-                            .apply()
-                    }
+                    expanded = state.expanded,
+                    onToggle = state::toggle
                 )
             }
         }
     ) {
-        if (expanded) {
+        if (state.expanded) {
             content()
         }
     }
 }
 
 @Composable
-private fun CollapseToggle(
+internal fun CollapseToggle(
     expanded: Boolean,
     onToggle: () -> Unit
 ) {
