@@ -714,6 +714,7 @@ private fun LiveEnergyCard(
     CollapsibleSectionCard(
         title = "Live-Energie",
         preferenceKey = "live_energie",
+        subtitle = "Datenstand: ${formatTimestamp(snapshot.powerUpdatedAtEpochSeconds)}",
         modifier = modifier
     ) {
         MetricsGrid(snapshot)
