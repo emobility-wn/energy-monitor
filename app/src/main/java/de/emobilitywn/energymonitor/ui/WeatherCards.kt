@@ -178,20 +178,18 @@ private fun WindChart(
     val redBarColor = Color(0xFFC62828)
     var showInfo by remember { mutableStateOf(false) }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Box(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
             Text(
                 text = "Wind",
-                modifier = Modifier.align(Alignment.CenterStart),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold
             )
-            WindInfoButton(
-                onClick = { showInfo = true },
-                modifier = Modifier.align(Alignment.Center)
-            )
-        }
-        Row(modifier = Modifier.fillMaxWidth()) {
             Spacer(modifier = Modifier.weight(1f))
+            WindInfoButton(onClick = { showInfo = true })
+            Spacer(modifier = Modifier.width(4.dp))
             FilterChip(
                 selected = state.windUnit == WindUnit.KN,
                 onClick = { onWindUnitChange(WindUnit.KN) },
@@ -217,7 +215,6 @@ private fun WindChart(
             ticks = ticks,
             unit = unit,
             barColor = defaultBarColor,
-            valueDigits = if (state.windUnit == WindUnit.BF) 0 else 1,
             barColorForValue = { value ->
                 when {
                     state.windUnit == WindUnit.BF && value >= 9.0 -> redBarColor

@@ -41,6 +41,16 @@ class BeaufortScaleTest {
     }
 
     @Test
+    fun interpolatesIntermediateBeaufortValuesFromKmh() {
+        assertEquals(5.0, BeaufortScale.fractionalFromKmh(29.0), 0.0001)
+        assertEquals(5, BeaufortScale.fromKmh(34.0).value)
+        assertEquals(5.5, BeaufortScale.fractionalFromKmh(34.0), 0.0001)
+        assertEquals(5.9, BeaufortScale.fractionalFromKmh(38.0), 0.0001)
+        assertEquals(6.0, BeaufortScale.fractionalFromKmh(39.0), 0.0001)
+        assertEquals(12.0, BeaufortScale.fractionalFromKmh(150.0), 0.0001)
+    }
+
+    @Test
     fun providesCompleteInfoTable() {
         assertEquals(13, BeaufortScale.levels.size)
         assertEquals("Frische Brise", BeaufortScale.levels[5].label)

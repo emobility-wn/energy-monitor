@@ -36,6 +36,18 @@ object BeaufortScale {
         return levels[index]
     }
 
+    fun fractionalFromKmh(valueKmh: Double): Double {
+        val safeValue = if (valueKmh.isNaN()) 0.0 else valueKmh.coerceAtLeast(0.0)
+        val index = minimumKmh.indexOfLast { safeValue >= it }.coerceAtLeast(0)
+        if (index >= minimumKmh.lastIndex) {
+            return levels.last().value.toDouble()
+        }
+        val lower = minimumKmh[index]
+        val upper = minimumKmh[index + 1]
+        val fraction = ((safeValue - lower) / (upper - lower)).coerceIn(0.0, 1.0)
+        return levels[index].value + fraction
+    }
+
     fun dominantLevel(
         windKmhValues: List<Double>,
         minimumHours: Int = 4

@@ -55,6 +55,7 @@ class WeatherMapperTest {
 
     @Test
     fun convertsWindToBeaufort() {
+        assertEquals(5.5, mapper.convertWind(34.0, WindUnit.BF), 0.0001)
         assertEquals(6.0, mapper.convertWind(39.0, WindUnit.BF), 0.0001)
         assertEquals(9.0, mapper.convertWind(75.0, WindUnit.BF), 0.0001)
         assertEquals(12.0, mapper.convertWind(118.0, WindUnit.BF), 0.0001)

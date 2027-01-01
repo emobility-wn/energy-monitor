@@ -53,7 +53,7 @@ class WeatherMapper {
     fun convertWind(valueKmh: Double, unit: WindUnit): Double = when (unit) {
         WindUnit.KMH -> valueKmh
         WindUnit.KN -> valueKmh / 1.852
-        WindUnit.BF -> BeaufortScale.fromKmh(valueKmh).value.toDouble()
+        WindUnit.BF -> BeaufortScale.fractionalFromKmh(valueKmh)
     }
 
     private fun parseTimestamp(value: String): Long? {
