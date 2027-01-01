@@ -27,7 +27,8 @@ data class WeatherLocation(
 
 enum class WindUnit {
     KMH,
-    KN
+    KN,
+    BF
 }
 
 enum class WeatherIconKind {
