@@ -6,14 +6,18 @@ import java.net.URI
 import kotlinx.serialization.DeserializationStrategy
 import kotlinx.serialization.json.Json
 
-class HttpJsonClient {
+interface JsonClient {
+    fun <T> get(url: String, deserializer: DeserializationStrategy<T>): T
+}
+
+class HttpJsonClient : JsonClient {
     private val json = Json {
         ignoreUnknownKeys = true
         explicitNulls = false
         coerceInputValues = true
     }
 
-    fun <T> get(url: String, deserializer: DeserializationStrategy<T>): T {
+    override fun <T> get(url: String, deserializer: DeserializationStrategy<T>): T {
         val connection = URI.create(url).toURL().openConnection() as HttpURLConnection
         try {
             connection.requestMethod = "GET"

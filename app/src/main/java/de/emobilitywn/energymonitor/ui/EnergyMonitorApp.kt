@@ -78,6 +78,8 @@ import kotlin.math.abs
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 
+private const val PRICE_REFRESH_INTERVAL_MS = 3_600_000L
+
 @Composable
 fun EnergyMonitorApp(
     viewModel: EnergyViewModel,
@@ -94,10 +96,16 @@ fun EnergyMonitorApp(
     val lifecycleOwner = LocalLifecycleOwner.current
     LaunchedEffect(viewModel, lifecycleOwner) {
         lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-            viewModel.refresh()
+            var lastPriceRefresh = System.currentTimeMillis()
+            viewModel.refreshPrices()
             while (true) {
                 delay(60_000)
-                viewModel.refresh()
+                val now = System.currentTimeMillis()
+                val forcePrices = now - lastPriceRefresh >= PRICE_REFRESH_INTERVAL_MS
+                viewModel.refresh(forcePrices = forcePrices)
+                if (forcePrices) {
+                    lastPriceRefresh = now
+                }
             }
         }
     }
@@ -123,7 +131,7 @@ fun EnergyMonitorApp(
             onToggleTheme = onToggleTheme,
             onOpenParameters = { showParameterDialog = true },
             onRefresh = {
-                viewModel.refresh()
+                viewModel.refreshPrices()
                 weatherViewModel.refresh()
             }
         )
@@ -141,7 +149,7 @@ fun EnergyMonitorApp(
                 message = state.errorMessage
                     ?: "Noch keine Energiedaten verfügbar.",
                 onRetry = {
-                    viewModel.refresh()
+                    viewModel.refreshPrices()
                     weatherViewModel.refresh()
                 }
             )

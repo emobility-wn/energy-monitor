@@ -9,7 +9,7 @@ import kotlinx.coroutines.supervisorScope
 import kotlinx.coroutines.withContext
 
 interface EnergyRepository {
-    suspend fun loadSnapshot(): EnergySnapshot
+    suspend fun loadSnapshot(forcePrices: Boolean = false): EnergySnapshot
 }
 
 class EnergyDataException(
@@ -18,13 +18,18 @@ class EnergyDataException(
 ) : Exception(message, cause)
 
 class StromnetzLiveRepository(
-    private val client: HttpJsonClient,
-    private val mapper: EnergySnapshotMapper
+    private val client: JsonClient,
+    private val mapper: EnergySnapshotMapper,
+    private val currentDate: () -> LocalDate = { LocalDate.now(ZoneId.of("Europe/Berlin")) }
 ) : EnergyRepository {
     private var cachedHistoricalDay: LocalDate? = null
     private var cachedHistoricalPrices: List<PricePoint> = emptyList()
+    private var cachedPriceResponse: PriceResponse? = null
+    private var cachedPriceDay: LocalDate? = null
 
-    override suspend fun loadSnapshot(): EnergySnapshot {
+    suspend fun loadSnapshot(): EnergySnapshot = loadSnapshot(forcePrices = false)
+
+    override suspend fun loadSnapshot(forcePrices: Boolean): EnergySnapshot {
         try {
             return withContext(Dispatchers.IO) {
                 supervisorScope {
@@ -40,28 +45,27 @@ class StromnetzLiveRepository(
                             null
                         }
                     }
+                    val today = currentDate()
+                    val shouldRefreshPrices = forcePrices ||
+                        cachedPriceResponse == null ||
+                        cachedPriceDay != today
                     val historicalPrices = async {
-                        val yesterday = LocalDate.now(ZoneId.of("Europe/Berlin")).minusDays(1)
-                        if (cachedHistoricalDay == yesterday) {
-                            cachedHistoricalPrices
+                        if (shouldRefreshPrices) {
+                            loadHistoricalPrices(today, forcePrices)
                         } else {
-                            try {
-                                val response = client.get(
-                                    "$HISTORICAL_PRICE_URL?bzn=DE-LU&start=$yesterday&end=$yesterday",
-                                    EnergyChartsPriceResponse.serializer()
-                                )
-                                val prices = mapper.mapEnergyChartsPrices(response)
-                                cachedHistoricalPrices = prices
-                                cachedHistoricalDay = yesterday
-                                prices
-                            } catch (error: CancellationException) {
-                                throw error
-                            } catch (_: Exception) {
-                                emptyList()
-                            }
+                            cachedHistoricalPrices
                         }
                     }
-                    mapper.map(live.await(), frequency.await(), historicalPrices.await())
+                    val liveResponse = live.await()
+                    if (shouldRefreshPrices && liveResponse.price?.hasPricePoints() == true) {
+                        cachedPriceResponse = liveResponse.price
+                        cachedPriceDay = today
+                    }
+                    mapper.map(
+                        liveResponse.copy(price = cachedPriceResponse),
+                        frequency.await(),
+                        historicalPrices.await()
+                    )
                 }
             }
         } catch (error: CancellationException) {
@@ -73,6 +77,33 @@ class StromnetzLiveRepository(
             )
         }
     }
+
+    private suspend fun loadHistoricalPrices(
+        today: LocalDate,
+        force: Boolean
+    ): List<PricePoint> {
+        val yesterday = today.minusDays(1)
+        if (!force && cachedHistoricalDay == yesterday) {
+            return cachedHistoricalPrices
+        }
+        return try {
+            val response = client.get(
+                "$HISTORICAL_PRICE_URL?bzn=DE-LU&start=$yesterday&end=$yesterday",
+                EnergyChartsPriceResponse.serializer()
+            )
+            val prices = mapper.mapEnergyChartsPrices(response)
+            cachedHistoricalPrices = prices
+            cachedHistoricalDay = yesterday
+            prices
+        } catch (error: CancellationException) {
+            throw error
+        } catch (_: Exception) {
+            if (cachedHistoricalDay == yesterday) cachedHistoricalPrices else emptyList()
+        }
+    }
+
+    private fun PriceResponse.hasPricePoints(): Boolean =
+        series48h.isNotEmpty() || series.isNotEmpty()
 
     private companion object {
         const val LIVE_URL = "https://stromnetz-live.de/api/live"

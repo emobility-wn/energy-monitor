@@ -30,15 +30,23 @@ class EnergyViewModel(
     private val mutableState = MutableStateFlow(EnergyUiState(isRefreshing = true))
     val uiState: StateFlow<EnergyUiState> = mutableState.asStateFlow()
     private var refreshJob: Job? = null
+    private var pendingPriceRefresh = false
 
-    fun refresh() {
-        if (refreshJob?.isActive == true) return
+    fun refresh(forcePrices: Boolean = false) {
+        val shouldForcePrices = forcePrices || pendingPriceRefresh
+        if (refreshJob?.isActive == true) {
+            if (forcePrices) {
+                pendingPriceRefresh = true
+            }
+            return
+        }
+        pendingPriceRefresh = false
         refreshJob = viewModelScope.launch {
             mutableState.update {
                 it.copy(isRefreshing = true, errorMessage = null)
             }
             try {
-                val snapshot = repository.loadSnapshot()
+                val snapshot = repository.loadSnapshot(shouldForcePrices)
                 mutableState.update {
                     it.copy(
                         snapshot = snapshot,
@@ -60,6 +68,10 @@ class EnergyViewModel(
                 }
             }
         }
+    }
+
+    fun refreshPrices() {
+        refresh(forcePrices = true)
     }
 
     companion object {
