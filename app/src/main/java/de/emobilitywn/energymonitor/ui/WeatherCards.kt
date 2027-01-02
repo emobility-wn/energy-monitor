@@ -174,6 +174,7 @@ private fun WindChart(
         WeatherTick(maximum, "max ")
     )
     val defaultBarColor = MaterialTheme.colorScheme.primary
+    val yellowBarColor = Color(0xFFF9A825)
     val orangeBarColor = Color(0xFFEF6C00)
     val redBarColor = Color(0xFFC62828)
     var showInfo by remember { mutableStateOf(false) }
@@ -219,6 +220,7 @@ private fun WindChart(
                 when {
                     state.windUnit == WindUnit.BF && value >= 9.0 -> redBarColor
                     state.windUnit == WindUnit.BF && value >= 6.0 -> orangeBarColor
+                    state.windUnit == WindUnit.BF && value >= 3.0 -> yellowBarColor
                     else -> defaultBarColor
                 }
             }
